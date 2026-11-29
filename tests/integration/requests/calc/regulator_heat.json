@@ -1,0 +1,119 @@
+{
+  "about": "regulator_heat's worked examples (SK-T7): each a Calculate request and the numbers its source prints, each within half its last printed digit. docs/research/calc-sources/README.md has the pages and quotes.",
+  "examples": [
+    {
+      "example": "TI SBVA027 p. 3: the TSOT23-5 (200 °C/W) at 250 mA needs a drop \"less than 0.8 V\" (4.1 V to 3.3 V is that drop)",
+      "request": {
+        "regulator_heat": {
+          "kind": "REGULATOR_KIND_LINEAR",
+          "input_voltage_v": {"value": 4.1, "source": {"kind": "user", "title": "what-if", "locator": "tests/integration/requests/calc", "quote": "the example's own input, not printed"}},
+          "output_voltage_v": {"value": 3.3, "source": {"kind": "user", "title": "what-if", "locator": "tests/integration/requests/calc", "quote": "the example's own input, not printed"}},
+          "output_current_ma": {"value": 250, "source": {"kind": "app_note", "title": "TI SBVA027", "locator": "§2, p. 2"}},
+          "theta_ja_c_per_w": {"value": 200, "source": {"kind": "app_note", "title": "TI SBVA027", "locator": "§2, p. 2"}},
+          "ambient_c": {"value": 85, "source": {"kind": "app_note", "title": "TI SBVA027", "locator": "Figure 3, p. 3"}},
+          "max_junction_c": {"value": 125, "source": {"kind": "app_note", "title": "TI SBVA027", "locator": "§2, p. 2"}}
+        }
+      },
+      "printed": [
+        {"at": "/regulator_heat/max_drop_v", "value": 0.8, "within": 0.05},
+        {"at": "/regulator_heat/junction_c", "value": 125, "within": 0.5},
+        {"at": "/regulator_heat/margin_c", "value": 0, "within": 0.5}
+      ]
+    },
+    {
+      "example": "TI SBVA027 p. 3: from 5.0 V to 3.3 V the TSOT23-5 is too hot above about 115 mA (Eq. 3: 117.6 mA)",
+      "request": {
+        "regulator_heat": {
+          "kind": "REGULATOR_KIND_LINEAR",
+          "input_voltage_v": {"value": 5.0, "source": {"kind": "user", "title": "what-if", "locator": "tests/integration/requests/calc", "quote": "the example's own input, not printed"}},
+          "output_voltage_v": {"value": 3.3, "source": {"kind": "user", "title": "what-if", "locator": "tests/integration/requests/calc", "quote": "the example's own input, not printed"}},
+          "output_current_ma": {"value": 250, "source": {"kind": "app_note", "title": "TI SBVA027", "locator": "§2, p. 2"}},
+          "theta_ja_c_per_w": {"value": 200, "source": {"kind": "app_note", "title": "TI SBVA027", "locator": "§2, p. 2"}},
+          "ambient_c": {"value": 85, "source": {"kind": "app_note", "title": "TI SBVA027", "locator": "Figure 3, p. 3"}},
+          "max_junction_c": {"value": 125, "source": {"kind": "app_note", "title": "TI SBVA027", "locator": "§2, p. 2"}}
+        }
+      },
+      "printed": [
+        {"at": "/regulator_heat/max_output_current_ma", "value": 117.6, "within": 0.05}
+      ]
+    },
+    {
+      "example": "TI SBVA027 p. 3: the SON-6 (65 °C/W) carries the full 250 mA from 5.0 V to 3.3 V: 85 + 0.425 W × 65 °C/W",
+      "request": {
+        "regulator_heat": {
+          "kind": "REGULATOR_KIND_LINEAR",
+          "input_voltage_v": {"value": 5.0, "source": {"kind": "user", "title": "what-if", "locator": "tests/integration/requests/calc", "quote": "the example's own input, not printed"}},
+          "output_voltage_v": {"value": 3.3, "source": {"kind": "user", "title": "what-if", "locator": "tests/integration/requests/calc", "quote": "the example's own input, not printed"}},
+          "output_current_ma": {"value": 250, "source": {"kind": "app_note", "title": "TI SBVA027", "locator": "§2, p. 2"}},
+          "theta_ja_c_per_w": {"value": 65, "source": {"kind": "app_note", "title": "TI SBVA027", "locator": "§2, p. 2"}},
+          "ambient_c": {"value": 85, "source": {"kind": "app_note", "title": "TI SBVA027", "locator": "Figure 3, p. 3"}},
+          "max_junction_c": {"value": 125, "source": {"kind": "app_note", "title": "TI SBVA027", "locator": "§2, p. 2"}}
+        }
+      },
+      "printed": [
+        {"at": "/regulator_heat/loss_mw", "value": 425, "within": 0.5},
+        {"at": "/regulator_heat/junction_c", "value": 112.6, "within": 0.05}
+      ]
+    },
+    {
+      "example": "TI LM26420 Table 3, p. 25 (5 V to 1.2 V at 2 A, 86.2 %): P_LOSS 384 mW, P_INTERNAL 304 mW; Eq. 44, p. 35: 112.0 °C",
+      "request": {
+        "regulator_heat": {
+          "kind": "REGULATOR_KIND_SWITCHING",
+          "input_voltage_v": {"value": 5, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}},
+          "output_voltage_v": {"value": 1.2, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}},
+          "output_current_ma": {"value": 2000, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}},
+          "efficiency_percent": {"value": 86.2, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}},
+          "outside_loss_mw": {"value": 80, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}},
+          "theta_ja_c_per_w": {"value": 42.8, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "§10.3.2, p. 35"}},
+          "ambient_c": {"value": 25.0, "source": {"kind": "user", "title": "what-if", "locator": "tests/integration/requests/calc", "quote": "the example's own input, not printed"}},
+          "max_junction_c": {"value": 125, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Eq. 44, p. 35"}}
+        }
+      },
+      "printed": [
+        {"at": "/regulator_heat/loss_mw", "value": 384, "within": 0.5},
+        {"at": "/regulator_heat/chip_loss_mw", "value": 304, "within": 0.5},
+        {"at": "/regulator_heat/max_ambient_c", "value": 112.0, "within": 0.05}
+      ]
+    },
+    {
+      "example": "TI LM26420 §10.3.2, p. 35: (165 °C − 152 °C) / 304 mW = 42.8 °C/W (the datasheet divides by the rounded 304 mW)",
+      "request": {
+        "regulator_heat": {
+          "kind": "REGULATOR_KIND_SWITCHING",
+          "input_voltage_v": {"value": 5, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}},
+          "output_voltage_v": {"value": 1.2, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}},
+          "output_current_ma": {"value": 2000, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}},
+          "efficiency_percent": {"value": 86.2, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}},
+          "outside_loss_mw": {"value": 80, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}},
+          "theta_ja_c_per_w": {"value": 42.8, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "§10.3.2, p. 35"}},
+          "ambient_c": {"value": 152, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "§10.3.2, p. 35"}},
+          "max_junction_c": {"value": 165, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "§10.3.2, p. 35"}}
+        }
+      },
+      "printed": [
+        {"at": "/regulator_heat/max_theta_ja_c_per_w", "value": 42.8, "within": 0.1}
+      ]
+    },
+    {
+      "example": "TI SNVA951 §9, p. 17–19 (LMR33630, 24 V to 3.3 V at 3 A, 85 %): \"about 1.7 W\", θJA at most \"about 25°C/W\"",
+      "request": {
+        "regulator_heat": {
+          "kind": "REGULATOR_KIND_SWITCHING",
+          "input_voltage_v": {"value": 24, "source": {"kind": "app_note", "title": "TI SNVA951", "locator": "Table 9-1, p. 17"}},
+          "output_voltage_v": {"value": 3.3, "source": {"kind": "app_note", "title": "TI SNVA951", "locator": "Table 9-1, p. 17"}},
+          "output_current_ma": {"value": 3000, "source": {"kind": "app_note", "title": "TI SNVA951", "locator": "Table 9-1, p. 17"}},
+          "efficiency_percent": {"value": 85, "source": {"kind": "app_note", "title": "TI SNVA951", "locator": "§9, p. 17"}},
+          "outside_loss_mw": {"value": 130, "source": {"kind": "app_note", "title": "TI SNVA951", "locator": "Table 9-2, p. 19"}},
+          "theta_ja_c_per_w": {"value": 24, "source": {"kind": "app_note", "title": "TI SNVA951", "locator": "§9, p. 17", "quote": "use 24°C/W to be conservative"}},
+          "ambient_c": {"value": 85, "source": {"kind": "app_note", "title": "TI SNVA951", "locator": "Table 9-1, p. 17"}},
+          "max_junction_c": {"value": 125, "source": {"kind": "app_note", "title": "TI SNVA951", "locator": "Table 9-1, p. 17"}}
+        }
+      },
+      "printed": [
+        {"at": "/regulator_heat/loss_mw", "value": 1700, "within": 50},
+        {"at": "/regulator_heat/max_theta_ja_c_per_w", "value": 25, "within": 0.5}
+      ]
+    }
+  ]
+}

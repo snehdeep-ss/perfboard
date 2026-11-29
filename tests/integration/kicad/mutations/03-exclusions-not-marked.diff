@@ -1,0 +1,17 @@
+# Break: the scoped answer leaves the board's exclusions unmarked (B443)
+# Catch: test perfboard\.integration\.kernel\.(ScopedDrcTest\.Cm5ExcludedFindingComesBackExcluded|EditFindingsTest\.Cm5ExcludedFindingStaysExcludedAndKept)$
+# Build: perfboard-kernel-integration-test
+diff --git a/src/perfboard/kicad/ScopedDrc.cpp b/src/perfboard/kicad/ScopedDrc.cpp
+--- a/src/perfboard/kicad/ScopedDrc.cpp
++++ b/src/perfboard/kicad/ScopedDrc.cpp
+@@ -565,6 +565,10 @@
+     const bool isComplete = result.drc.failure.empty();
+     const AnswerFilter filter{.pourIds = &m_pourIds, .notShownCodes = &m_notShownCodes, .parts = &parts};
+     AddViolations(board, settings, KeepAnswered(board, reported, filter, result), isComplete, result.drc);
++    for (auto& violation : result.drc.violations) { // M5-T11 break: exclusions not marked
++        violation.isExcluded = false;
++        violation.exclusionComment.clear();
++    }
+     std::ranges::sort(result.drc.violations, IsDrcOrderBefore);
+     if (isComplete) {
+         result.drc.cappedTypes = CappedTypes(result.drc.countByType);

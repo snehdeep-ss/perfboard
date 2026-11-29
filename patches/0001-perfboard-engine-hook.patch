@@ -1,0 +1,22 @@
+perfboard patch 0001: build hook for the out-of-tree perfboard engine.
+
+What:  When -DPERFBOARD_ROOT_DIR=<perfboard repo> is set, KiCad's build also builds that
+       directory, so the engine can link KiCad's internal libraries.
+Why:   Same pattern as kicad-cli / qa tools, without copying KiCad code (ADR-0003).
+Upstream: not needed upstream (perfboard-specific); 5 lines, no effect unless the option is set.
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5d82cfad..9ff72453 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1130,6 +1130,11 @@ add_subdirectory( kicad )               # should follow pcbnew, eeschema, api
+ add_subdirectory( tools )
+ add_subdirectory( utils )
+ 
++# perfboard: optional out-of-tree headless engine (see perfboard's root CMakeLists.txt)
++if( PERFBOARD_ROOT_DIR )
++    add_subdirectory( ${PERFBOARD_ROOT_DIR} ${CMAKE_BINARY_DIR}/perfboard )
++endif()
++
+ if( KICAD_BUILD_QA_TESTS )
+     add_subdirectory( qa )
+ endif()

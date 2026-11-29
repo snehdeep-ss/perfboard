@@ -1,0 +1,55 @@
+perfboard patch 0011: removing a via from PNS's root copy no longer leaves its layers joined.
+
+What:  NODE::rebuildJoint (pcbnew/router/pns_node.cpp) runs when a via (or a pad) is taken out of a node. It
+       erases every joint at the via's place that shares a layer with the via, then links each of the via's
+       other items again on its own layers, so a track on F.Cu and a track on B.Cu get a joint each. It then
+       "unlinked" the via itself, through a joint over the via's whole layer range. That call (touchJoint)
+       merges every joint it overlaps, so the joints just split became one again, with the via gone, whenever
+       an item came before the via in the list: a drawn route links its first track, then the via, then the
+       next track. Now the via is not unlinked: it is in none of the joints any more, because they were
+       erased above.
+Why:   M7-T12g: Loom's rip-up takes single vias out of the root copy (DetailRouter::TakeOutInWay). Afterwards
+       PNS still saw the F.Cu and B.Cu tracks that met at the via as joined:
+       - its own connection check (TOPOLOGY::ConnectedJoints) called the two pads joined, while KiCad's
+         connectivity and DRC said "unconnected_items" at that point, with 0 mm between the two ends;
+       - each track end looked linked (2 items in the joint), so the clean-up of loose ends left both stubs:
+         2 track_dangling on multichannel's control (net Net-(C35-Pad2), at 94.06, 110.66 mm).
+       Read from the code: in the root node the merge happens when any item came before the via in the
+       joint's list. When the via came first, unlinking it left an empty joint, which JOINT::Unlink gives no
+       layers, and nothing merged into that. In a branch the via was unlinked only when another joint of its
+       net stayed at that place (a blind or buried via's, or the empty one an earlier removal there leaves);
+       then the same could happen. KiCad's own tool
+       rarely meets it: it builds its copy of the board again often. Committing a branch that removed a via
+       (shove) goes through the same code in the root.
+Upstream: yes, a bug fix: removing an item must not join what it used to join.
+--- a/pcbnew/router/pns_node.cpp
++++ b/pcbnew/router/pns_node.cpp
+@@ -929,24 +929,22 @@
+         }
+     } while( split );
+ 
+-    bool completelyErased = false;
+-
+     if( !isRoot() && m_joints.find( tag ) == m_joints.end() )
+     {
+         JOINT jtDummy( tag.pos, PNS_LAYER_RANGE(-1), tag.net );
+ 
+         m_joints.insert( TagJointPair( tag, jtDummy ) );
+-        completelyErased = true;
+     }
+ 
+ 
+-    // and re-link them, using the former via's link list
++    // and re-link them, using the former via's link list. The removed item itself is linked nowhere
++    // now: every joint it was in was erased above. Unlinking it here would touch a joint over its whole
++    // layer range, and that merges the joints just split back into one, so the layers would stay
++    // joined at a via that is gone.
+     for( ITEM* link : links )
+     {
+         if( link != aItem )
+             linkJoint( tag.pos, link->Layers(), net, link );
+-        else if( !completelyErased )
+-            unlinkJoint( tag.pos, link->Layers(), net, link );
+     }
+ }
+ 

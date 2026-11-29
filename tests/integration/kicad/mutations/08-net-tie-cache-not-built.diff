@@ -1,0 +1,15 @@
+# Break: net ties left out: the scoped run's cache step no longer builds each footprint's net-tie cache
+# Catch: test perfboard\.integration\.kernel\.ScopedDrcTest\.ANetTieMovedBeforeAnyFullDrcIsNoShort$
+# Build: perfboard-kernel-integration-test
+diff --git a/src/perfboard/kicad/ScopedDrcSteps.cpp b/src/perfboard/kicad/ScopedDrcSteps.cpp
+index 4ae3cbd..879f083 100644
+--- a/src/perfboard/kicad/ScopedDrcSteps.cpp
++++ b/src/perfboard/kicad/ScopedDrcSteps.cpp
+@@ -156,7 +156,6 @@ bool NearCaches::Run()
+ 
+     for (FOOTPRINT* footprint : m_board->Footprints()) {
+         footprint->BuildCourtyardCaches();
+-        footprint->BuildNetTieCache();
+         for (ZONE* zone : footprint->Zones()) {
+             zone->CacheBoundingBox();
+             zone->CacheTriangulation();

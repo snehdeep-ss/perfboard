@@ -1,0 +1,779 @@
+(kicad_pcb
+	(version 20241229)
+	(generator "perfboard")
+	(generator_version "9.0")
+	(general
+		(thickness 1.6)
+		(legacy_teardrops no)
+	)
+	(paper "A4")
+	(layers
+		(0 "F.Cu" signal)
+		(2 "B.Cu" signal)
+		(9 "F.Adhes" user "F.Adhesive")
+		(11 "B.Adhes" user "B.Adhesive")
+		(13 "F.Paste" user)
+		(15 "B.Paste" user)
+		(5 "F.SilkS" user "F.Silkscreen")
+		(7 "B.SilkS" user "B.Silkscreen")
+		(1 "F.Mask" user)
+		(3 "B.Mask" user)
+		(17 "Dwgs.User" user "User.Drawings")
+		(19 "Cmts.User" user "User.Comments")
+		(25 "Edge.Cuts" user)
+		(27 "Margin" user)
+		(31 "F.CrtYd" user "F.Courtyard")
+		(29 "B.CrtYd" user "B.Courtyard")
+		(35 "F.Fab" user)
+		(33 "B.Fab" user)
+	)
+	(setup
+		(pad_to_mask_clearance 0)
+		(allow_soldermask_bridges_in_footprints no)
+	)
+	(net 0 "")
+	(net 1 "GND")
+	(net 2 "HV1")
+	(net 3 "SIG")
+	(net 4 "PHYS")
+	(net 5 "FLOAT")
+	(net 6 "N1")
+	(footprint "perfboard_test:R_0603"
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-000000000004")
+		(at 10 10)
+		(property "Reference" "R1"
+			(at 0 -2 0)
+			(layer "F.SilkS")
+			(uuid "c5d70000-0000-4000-8000-000000000005")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "x"
+			(at 0 2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-000000000006")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(fp_rect
+			(start -1.6 -1.2)
+			(end 1.6 1.2)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "c5d70000-0000-4000-8000-000000000001")
+		)
+		(pad "1" smd rect
+			(at -0.8 0)
+			(size 0.8 0.9)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(net 3 "SIG")
+			(uuid "c5d70000-0000-4000-8000-000000000002")
+		)
+		(pad "2" smd rect
+			(at 0.8 0)
+			(size 0.8 0.9)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(net 6 "N1")
+			(uuid "c5d70000-0000-4000-8000-000000000003")
+		)
+	)
+	(footprint "perfboard_test:R_0603"
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-00000000000a")
+		(at 20 10)
+		(property "Reference" "R2"
+			(at 0 -2 0)
+			(layer "F.SilkS")
+			(uuid "c5d70000-0000-4000-8000-00000000000b")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "x"
+			(at 0 2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-00000000000c")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(fp_rect
+			(start -1.6 -1.2)
+			(end 1.6 1.2)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "c5d70000-0000-4000-8000-000000000007")
+		)
+		(pad "1" smd rect
+			(at -0.8 0)
+			(size 0.8 0.9)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(net 6 "N1")
+			(uuid "c5d70000-0000-4000-8000-000000000008")
+		)
+		(pad "2" smd rect
+			(at 0.8 0)
+			(size 0.8 0.9)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(net 1 "GND")
+			(uuid "c5d70000-0000-4000-8000-000000000009")
+		)
+	)
+	(footprint "perfboard_test:R_0603"
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-000000000010")
+		(at 10 18)
+		(property "Reference" "R3"
+			(at 0 -2 0)
+			(layer "F.SilkS")
+			(uuid "c5d70000-0000-4000-8000-000000000011")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "x"
+			(at 0 2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-000000000012")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(fp_rect
+			(start -1.6 -1.2)
+			(end 1.6 1.2)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "c5d70000-0000-4000-8000-00000000000d")
+		)
+		(pad "1" smd rect
+			(at -0.8 0)
+			(size 0.8 0.9)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(net 3 "SIG")
+			(uuid "c5d70000-0000-4000-8000-00000000000e")
+		)
+		(pad "2" smd rect
+			(at 0.8 0)
+			(size 0.8 0.9)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(net 1 "GND")
+			(uuid "c5d70000-0000-4000-8000-00000000000f")
+		)
+	)
+	(footprint "perfboard_test:R_Wide"
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-000000000016")
+		(at 30 15)
+		(property "Reference" "H1"
+			(at 0 -2 0)
+			(layer "F.SilkS")
+			(uuid "c5d70000-0000-4000-8000-000000000017")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "x"
+			(at 0 2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-000000000018")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(fp_rect
+			(start -3.2 -1.2)
+			(end 3.2 1.2)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "c5d70000-0000-4000-8000-000000000013")
+		)
+		(pad "1" smd rect
+			(at -2.5 0)
+			(size 0.8 0.9)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(net 2 "HV1")
+			(uuid "c5d70000-0000-4000-8000-000000000014")
+		)
+		(pad "2" smd rect
+			(at 2.5 0)
+			(size 0.8 0.9)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(net 1 "GND")
+			(uuid "c5d70000-0000-4000-8000-000000000015")
+		)
+	)
+	(footprint "perfboard_test:R_Wide"
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-00000000001c")
+		(at 25 26)
+		(property "Reference" "P1"
+			(at 0 -2 0)
+			(layer "F.SilkS")
+			(uuid "c5d70000-0000-4000-8000-00000000001d")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "x"
+			(at 0 2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-00000000001e")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(fp_rect
+			(start -2.2 -1.2)
+			(end 2.2 1.2)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "c5d70000-0000-4000-8000-000000000019")
+		)
+		(pad "1" smd rect
+			(at -1.5 0)
+			(size 0.8 0.9)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(net 4 "PHYS")
+			(uuid "c5d70000-0000-4000-8000-00000000001a")
+		)
+		(pad "2" smd rect
+			(at 1.5 0)
+			(size 0.8 0.9)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(net 4 "PHYS")
+			(uuid "c5d70000-0000-4000-8000-00000000001b")
+		)
+	)
+	(footprint "perfboard_test:THT_2"
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-000000000022")
+		(at 25 5)
+		(property "Reference" "T1"
+			(at 0 -2 0)
+			(layer "F.SilkS")
+			(uuid "c5d70000-0000-4000-8000-000000000023")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "x"
+			(at 0 2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-000000000024")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(fp_rect
+			(start -2.4 -1.2)
+			(end 2.4 1.2)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "c5d70000-0000-4000-8000-00000000001f")
+		)
+		(pad "1" thru_hole circle
+			(at -1.27 0)
+			(size 1.6 1.6)
+			(drill 0.8)
+			(layers "*.Cu" "*.Mask")
+			(net 3 "SIG")
+			(uuid "c5d70000-0000-4000-8000-000000000020")
+		)
+		(pad "2" thru_hole circle
+			(at 1.27 0)
+			(size 1.6 1.6)
+			(drill 0.8)
+			(layers "*.Cu" "*.Mask")
+			(net 1 "GND")
+			(uuid "c5d70000-0000-4000-8000-000000000021")
+		)
+	)
+	(footprint "perfboard_test:Pad_1"
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-000000000027")
+		(at 8 36)
+		(property "Reference" "X1"
+			(at 0 -2 0)
+			(layer "F.SilkS")
+			(uuid "c5d70000-0000-4000-8000-000000000028")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "x"
+			(at 0 2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-000000000029")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(fp_rect
+			(start -1.0 -1.0)
+			(end 1.0 1.0)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "c5d70000-0000-4000-8000-000000000025")
+		)
+		(pad "1" smd rect
+			(at 0 0)
+			(size 1.0 1.0)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "c5d70000-0000-4000-8000-000000000026")
+		)
+	)
+	(footprint "perfboard_test:Pad_1"
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-00000000002c")
+		(at 14 26)
+		(property "Reference" "Y1"
+			(at 0 -2 0)
+			(layer "F.SilkS")
+			(uuid "c5d70000-0000-4000-8000-00000000002d")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "x"
+			(at 0 2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-00000000002e")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(fp_rect
+			(start -1.0 -1.0)
+			(end 1.0 1.0)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "c5d70000-0000-4000-8000-00000000002a")
+		)
+		(pad "1" smd rect
+			(at 0 0)
+			(size 1.0 1.0)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(net 5 "FLOAT")
+			(uuid "c5d70000-0000-4000-8000-00000000002b")
+		)
+	)
+	(footprint "perfboard_test:Keepout_5x5"
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-000000000031")
+		(at 45 30)
+		(property "Reference" "K1"
+			(at 0 -2 0)
+			(layer "F.SilkS")
+			(uuid "c5d70000-0000-4000-8000-000000000032")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "x"
+			(at 0 2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-000000000033")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(fp_rect
+			(start -2.6 -2.6)
+			(end 2.6 2.6)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "c5d70000-0000-4000-8000-00000000002f")
+		)
+		(zone
+			(net 0)
+			(net_name "")
+			(layers "F.Cu" "B.Cu")
+			(uuid "c5d70000-0000-4000-8000-000000000030")
+			(hatch edge 0.5)
+			(connect_pads
+				(clearance 0)
+			)
+			(min_thickness 0.25)
+			(filled_areas_thickness no)
+			(keepout
+				(tracks not_allowed)
+				(vias not_allowed)
+				(pads allowed)
+				(copperpour allowed)
+				(footprints allowed)
+			)
+			(placement
+				(enabled no)
+				(sheetname "")
+			)
+			(fill
+				(thermal_gap 0.5)
+				(thermal_bridge_width 0.5)
+			)
+			(polygon
+				(pts
+					(xy 42.5 27.5) (xy 47.5 27.5) (xy 47.5 32.5) (xy 42.5 32.5)
+				)
+			)
+		)
+	)
+	(footprint "perfboard_test:Pour_3x3"
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-000000000037")
+		(at 52 10)
+		(property "Reference" "Z1"
+			(at 0 -2 0)
+			(layer "F.SilkS")
+			(uuid "c5d70000-0000-4000-8000-000000000038")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "x"
+			(at 0 2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-000000000039")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(fp_rect
+			(start -1.6 -1.6)
+			(end 1.6 1.6)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "c5d70000-0000-4000-8000-000000000034")
+		)
+		(pad "1" smd rect
+			(at 0 0)
+			(size 1.0 1.0)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(net 1 "GND")
+			(uuid "c5d70000-0000-4000-8000-000000000035")
+		)
+		(zone
+			(net 1)
+			(net_name "GND")
+			(layer "F.Cu")
+			(uuid "c5d70000-0000-4000-8000-000000000036")
+			(hatch edge 0.5)
+			(connect_pads
+				(clearance 0.2)
+			)
+			(min_thickness 0.2)
+			(filled_areas_thickness no)
+			(fill
+				(thermal_gap 0.5)
+				(thermal_bridge_width 0.5)
+			)
+			(polygon
+				(pts
+					(xy 50.5 8.5) (xy 53.5 8.5) (xy 53.5 11.5) (xy 50.5 11.5)
+				)
+			)
+		)
+	)
+	(footprint "perfboard_test:Hole_Cutout"
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-00000000003c")
+		(at 55 30)
+		(property "Reference" "E1"
+			(at 0 -3.5 0)
+			(layer "F.SilkS")
+			(uuid "c5d70000-0000-4000-8000-00000000003d")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "x"
+			(at 0 2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-00000000003e")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(fp_circle
+			(center 0 0)
+			(end 1.5 0)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "Edge.Cuts")
+			(uuid "c5d70000-0000-4000-8000-00000000003a")
+		)
+		(fp_circle
+			(center 0 0)
+			(end 2 0)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "c5d70000-0000-4000-8000-00000000003b")
+		)
+	)
+	(footprint "perfboard_test:Silk_Text"
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-000000000040")
+		(at 34 4)
+		(property "Reference" "S1"
+			(at 0 -2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-000000000041")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "x"
+			(at 0 2 0)
+			(layer "F.Fab")
+			(uuid "c5d70000-0000-4000-8000-000000000042")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(fp_text user "I    I"
+			(at 0 0 0)
+			(layer "F.SilkS")
+			(uuid "c5d70000-0000-4000-8000-00000000003f")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+	)
+	(gr_rect
+		(start 0 0)
+		(end 60 40)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "Edge.Cuts")
+		(uuid "c5d70000-0000-4000-8000-000000000043")
+	)
+	(gr_rect
+		(start 40 8)
+		(end 41 14)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "Edge.Cuts")
+		(uuid "c5d70000-0000-4000-8000-000000000044")
+	)
+	(gr_line
+		(start 20 34)
+		(end 30 34)
+		(stroke
+			(width 0.2)
+			(type solid)
+		)
+		(layer "F.Cu")
+		(uuid "c5d70000-0000-4000-8000-000000000045")
+	)
+	(segment
+		(start 40 22)
+		(end 50 22)
+		(width 0.25)
+		(layer "F.Cu")
+		(net 3)
+		(uuid "c5d70000-0000-4000-8000-0000000a0001")
+	)
+	(via
+		(at 8 36)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(net 5)
+		(uuid "c5d70000-0000-4000-8000-0000000a0002")
+	)
+	(via
+		(at 47 31)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(net 3)
+		(uuid "c5d70000-0000-4000-8000-0000000a0003")
+	)
+	(via
+		(at 20 16)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(net 3)
+		(uuid "c5d70000-0000-4000-8000-0000000a0004")
+	)
+	(via
+		(at 53.9 10)
+		(size 0.6)
+		(drill 0.3)
+		(layers "F.Cu" "B.Cu")
+		(net 3)
+		(uuid "c5d70000-0000-4000-8000-0000000a0005")
+	)
+	(barcode
+		(at 18 21 0)
+		(layer "F.SilkS")
+		(size 3 3)
+		(text "T8A")
+		(text_height 1)
+		(type qr)
+		(ecc_level L)
+		(hide yes)
+		(uuid "c5d70000-0000-4000-8000-0000000a0006")
+	)
+	(zone
+		(net 1)
+		(net_name "GND")
+		(layer "B.Cu")
+		(uuid "c5d70000-0000-4000-8000-000000000046")
+		(name "GNDPOUR")
+		(hatch edge 0.5)
+		(connect_pads
+			(clearance 0.2)
+		)
+		(min_thickness 0.2)
+		(filled_areas_thickness no)
+		(fill yes
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+		)
+		(polygon
+			(pts
+				(xy 2 30) (xy 18 30) (xy 18 39) (xy 2 39)
+			)
+		)
+		(filled_polygon
+			(layer "B.Cu")
+			(pts
+				(xy 2 30) (xy 18 30) (xy 18 39) (xy 2 39)
+			)
+		)
+	)
+	(embedded_fonts no)
+)

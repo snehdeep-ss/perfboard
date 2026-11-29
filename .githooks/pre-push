@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Before every push: the free stand-in for CI (no hosted CI service, which may cost money; BACKLOG B25).
+# The pushed commit must be the one checked out, with nothing uncommitted, so the checks test what is
+# pushed (a tag: its commit, or a commit the remote already has). Then the proto may not break what the remote
+# already has (buf breaking, B24), and the programs must build, the unit tests pass (all except the `long` one,
+# which smoke runs), the KiCad-free libraries still build without KiCad (B144) and lint be clean. About a minute when the task's own checks already ran (an
+# up-to-date build, lint's cache); the integration tests and smoke stay each task's gate.
+# A deliberate proto break needs the project owner's OK and an `ignore_only` entry with its reason in buf.yaml.
+# Never skip this hook (--no-verify is forbidden). Log: build/pre-push.log.
+set -euo pipefail
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+REMOTE="$1"
+LOG="$ROOT/build/pre-push.log"
+ZERO=0000000000000000000000000000000000000000
+HEAD_SHA="$(git rev-parse HEAD)"
+
+refuse() {
+  echo "push refused: $1" >&2
+  exit 1
+}
+
+# What is pushed (one line per ref on stdin): the checked-out commit, compared with what the remote has.
+pushes=0
+against=""
+while read -r local_ref local_sha _ remote_sha; do
+  [[ "$local_sha" == "$ZERO" ]] && continue # deleting a remote branch: nothing to check
+  commit="$(git rev-parse --verify -q "$local_sha^{commit}")" || refuse "$local_ref names no commit"
+  remote_main="$(git rev-parse --verify -q "refs/remotes/$REMOTE/main" || true)"
+  if [[ "$local_ref" == refs/tags/* && -n "$remote_main" ]] && git merge-base --is-ancestor "$commit" "$remote_main"; then
+    continue # a tag on a commit the remote already has: that commit was checked when it was pushed
+  fi
+  [[ "$commit" == "$HEAD_SHA" ]] || refuse "$local_ref is not the commit checked out (check it out, so the checks test it)"
+  pushes=$((pushes + 1))
+  if [[ "$remote_sha" != "$ZERO" ]] && git cat-file -e "$remote_sha^{commit}" 2> /dev/null; then
+    against="$remote_sha"
+  fi
+done
+[[ $pushes -gt 0 ]] || exit 0
+if [[ -z "$against" ]]; then # a new branch: compare with the remote's main
+  against="$(git rev-parse --verify -q "refs/remotes/$REMOTE/main" || true)"
+fi
+git diff --quiet --ignore-submodules HEAD -- || refuse "uncommitted changes (commit or stash them first)"
+[[ -f "$ROOT/build/Release/build.ninja" ]] || refuse "no build yet (scripts/bootstrap.sh, then scripts/build.sh)"
+
+mkdir -p "$ROOT/build"
+: > "$LOG"
+step() {
+  local name="$1"
+  shift
+  echo "pre-push: $name" >&2
+  if ! "$@" >> "$LOG" 2>&1; then
+    tail -n 30 "$LOG" >&2
+    refuse "$name failed (full log: build/pre-push.log)"
+  fi
+}
+if [[ -n "$against" ]]; then
+  BUF="$("$ROOT/scripts/get-buf.sh")"
+  step "the proto check against ${against:0:7} (buf breaking)" "$BUF" breaking --against ".git#ref=$against"
+fi
+step "build" cmake --build "$ROOT/build/Release" --target perfboard-engine perfboard-client perfboard-bench \
+  perfboard-api-bench -j "$(nproc)"
+step "unit tests" "$ROOT/scripts/test.sh" Release -E '^perfboard\.(integration|e2e)\.'
+step "the KiCad-free build (B144)" "$ROOT/scripts/test-kicad-free.sh" --build-only
+step "lint" "$ROOT/scripts/lint.sh"
+echo "pre-push: all checks passed" >&2

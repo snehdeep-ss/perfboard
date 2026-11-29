@@ -1,0 +1,4 @@
+# perfboard-engine run requests for the unfilled return-path board (M5-T16; its README): every pour filled by
+# KiCad's own filler in one journaled step, so `run ... --save-copy return-path.kicad_pcb` writes the board with
+# KiCad's fills, in KiCad's own form.
+{"apply": {"intent": "fill every pour", "checks": {"refill_zones": true}, "ops": []}}

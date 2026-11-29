@@ -1,0 +1,151 @@
+{
+  "nets": [
+    {
+      "net": "PWR",
+      "current_ma": {
+        "value": 2000,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 1",
+          "quote": ""
+        }
+      },
+      "temperature_rise_c": {
+        "value": 20,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 1",
+          "quote": ""
+        }
+      }
+    },
+    {
+      "net": "EDGE_LO",
+      "current_ma": {
+        "value": 2000,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 2",
+          "quote": ""
+        }
+      },
+      "temperature_rise_c": {
+        "value": 20,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 2",
+          "quote": ""
+        }
+      }
+    },
+    {
+      "net": "EDGE_HI",
+      "current_ma": {
+        "value": 2000,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 3",
+          "quote": ""
+        }
+      },
+      "temperature_rise_c": {
+        "value": 20,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 3",
+          "quote": ""
+        }
+      }
+    },
+    {
+      "net": "INNER",
+      "current_ma": {
+        "value": 2000,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 4",
+          "quote": ""
+        }
+      },
+      "temperature_rise_c": {
+        "value": 20,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 4",
+          "quote": ""
+        }
+      }
+    },
+    {
+      "net": "IO1",
+      "current_ma": {
+        "value": 2000,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 6",
+          "quote": ""
+        }
+      },
+      "temperature_rise_c": {
+        "value": 20,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 6",
+          "quote": ""
+        }
+      }
+    },
+    {
+      "net": "NOSUCH",
+      "current_ma": {
+        "value": 2000,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 6",
+          "quote": ""
+        }
+      },
+      "temperature_rise_c": {
+        "value": 20,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 6",
+          "quote": ""
+        }
+      }
+    },
+    {
+      "net": "NECK",
+      "current_ma": {
+        "value": 2000,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 9",
+          "quote": ""
+        }
+      },
+      "temperature_rise_c": {
+        "value": 20,
+        "source": {
+          "kind": "user",
+          "title": "tests/boards/too-thin: the planted case",
+          "locator": "README, case 9",
+          "quote": ""
+        }
+      }
+    }
+  ]
+}

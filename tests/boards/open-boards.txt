@@ -1,0 +1,22 @@
+# The open boards (L1-T8, the launch board set; M5-T12 adds more after launch). Public KiCad projects under an
+# open licence, each pinned by repository and commit. The boards are never in this repo and never on the PC:
+# scripts/get-open-boards.sh fetches them onto the build machine, under build/open-boards/<name>/.
+#
+# Format: one board per line, fields split by spaces (no field holds a space but the last):
+#   <name> <https URL> <commit, 40 hex> <board file in the repo> <copper layers> <licence> <licence file> <why...>
+#   name          our short name: lower-case letters, digits and dashes
+#   licence       its SPDX name; only open ones (CERN-OHL-*, MIT, BSD-*, Apache-2.0, CC-BY-*, CC-BY-SA-*, CC0-1.0);
+#                 never NC or ND
+#   licence file  where the licence is stated, a path in the repo (a README counts when it says it plainly)
+#   why           one line: what kind of board it is, and why it is in the set
+# Lines starting with '#' and empty lines are skipped.
+# Each candidate was looked at on the build machine with `git ls-remote` and a shallow clone (the T8 note in
+# docs/plan/milestones/L1-launch.md names the ones dropped, and why).
+
+tigard https://github.com/tigard-tools/tigard 0dd58e710374880a3ae988f2ddfeb46f5ec8061d tigard.kicad_pcb 4 CC-BY-SA-4.0 LICENSE.txt FT2232H USB debug tool, 92 parts, inner GND and PWR planes (power pins down to a plane), saved by KiCad 5.1
+sol-mainboard https://github.com/wntrblm/Sol d5dfd102a5e049a6dd0838d4be10f58800c06854 hardware/rev1/mainboard/mainboard.kicad_pcb 2 CC-BY-SA-4.0 hardware/LICENSE SAMD51 Eurorack module, 59 parts, 2 layers with pours on both sides, saved by KiCad 5.1
+esp32-c3-devkit-lipo https://github.com/OLIMEX/ESP32-C3-DevKit-Lipo 5d93e79d46cf3b05782d9fe0f95a8a2e1ca6abbe HARDWARE/ESP32-C3-DevKit-Lipo_Rev_D/ESP32-C3-DevKit-Lipo_Rev_D.kicad_pcb 2 CERN-OHL-S-2.0 README.md ESP32-C3 chip with its own antenna (RF) and USB, LiPo charger, 61 parts, 2 layers, saved by KiCad 7
+esp32-poe https://github.com/OLIMEX/ESP32-POE deb38a377d50eadb04ddc7118a17a5ae58b1ee53 HARDWARE/ESP32-PoE-hardware-revision-M2/ESP32-PoE_Rev_M2.kicad_pcb 4 Apache-2.0 README.md ESP32 module (RF) with Ethernet and power over Ethernet, 143 parts, 4 layers, saved by KiCad 7
+pico-ice https://github.com/tinyvision-ai-inc/pico-ice 00e13360969d01fbb9663e4ea17f723c1a8e8400 Board/Rev3/pico-ice.kicad_pcb 4 MIT LICENSE RP2040 and iCE40 FPGA with USB, 101 parts, inner GND and power planes (the B430 pattern), saved by KiCad 8
+moteus-r5 https://github.com/mjbots/moteus d37bff0ff9798594801469bc899c47e3425f8375 hw/r5/moteus_r5.kicad_pcb 4 Apache-2.0 README.md STM32G4 motor controller, 142 parts, dense (692 vias as shipped), power stage, saved by KiCad 9
+castor-pollux-mainboard https://github.com/wntrblm/Castor_and_Pollux 652b28c950ed04ca41f0d8aa98d9b1be2f310f76 hardware/mainboard/mainboard.kicad_pcb 4 CERN-OHL-P-2.0 hardware/mainboard/LICENSE SAMD21 Eurorack oscillator, 235 parts (the largest), two inner GND planes, saved by KiCad 9

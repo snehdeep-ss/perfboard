@@ -1,0 +1,196 @@
+perfboard Freerouting patch FR-2: TimeLimit counts work, not time, so a board gives the same route on any machine.
+
+What:  TimeLimit stopped a step once a number of milliseconds had passed on the clock. It now counts its
+       checks (the calls of limitExceeded()) and stops a step after a number of checks: the milliseconds
+       × a number of checks per millisecond. In 2.5.0 with the optimizer off, every limit that changes how
+       the batch routing works goes through this class: the pull-tight after each routed connection, after
+       a narrowed retry, after removing tails and after each fanned-out pin (1 s), the search for one
+       connection (100 s × 2^(pass − 1)) and fan-out per pin (10 s × (pass + 1)). The search and fan-out
+       get their own numbers (a second constructor); the pull-tights share the default, the highest of
+       theirs. Still on the clock, and not changed: the whole job's limit (12 h by default) and the fan-out
+       stage's (none by default), which only stop work; perfboard sets neither. A new test (TimeLimitTest)
+       checks that a stalled thread stops after the same number of checks. An instance stays on one
+       thread (the counter is not shared).
+Why:   D1c-T2c (BACKLOG B195): on a busy machine a step stopped earlier, and every later route changed:
+       the same board gave 5 to 17 unrouted connections. Even on a quiet machine the 1 s pull-tight cut 1
+       to 3 steps per run after perfboard's One-Air-Max placement, so one board gave three routes. The
+       numbers were measured with the clock (12 runs, two boards, a quiet machine): each is at least 10
+       times (rounded up) the most checks per millisecond of its limit any step needed there (search 1.893,
+       fan-out 0.141, pull-tight 3.017), so on those boards the count never stops a step the clock let
+       finish. A step that never ends now stops after its count, however long that takes; the caller's own
+       time limit is the last stop (perfboard: the route job's time_budget_ms, then no route at all, never
+       another one).
+Upstream: yes, as an idea (BACKLOG B204): upstream's own rules ask for routes that don't depend on
+       machine load (AGENTS.md), and its issue #1061 names this cause. Its open pull request #1062 bounds
+       the autorouter's pull-tights by rounds instead; this patch covers every user of the class.
+diff --git a/src/main/java/app/freerouting/autoroute/pipeline/AutorouteConnectionRouter.java b/src/main/java/app/freerouting/autoroute/pipeline/AutorouteConnectionRouter.java
+index 34c0be0..a555c19 100644
+--- a/src/main/java/app/freerouting/autoroute/pipeline/AutorouteConnectionRouter.java
++++ b/src/main/java/app/freerouting/autoroute/pipeline/AutorouteConnectionRouter.java
+@@ -71,7 +71,9 @@ final class AutorouteConnectionRouter {
+ 
+       double maxMilliseconds = 100000 * Math.pow(2, ripupPassNo - 1);
+       maxMilliseconds = Math.min(maxMilliseconds, Integer.MAX_VALUE);
+-      TimeLimit timeLimit = new TimeLimit((int) maxMilliseconds);
++      // perfboard FR-2: a count of checks, measured for this search, not the clock.
++      TimeLimit timeLimit =
++          new TimeLimit((int) maxMilliseconds, TimeLimit.SEARCH_CHECKS_PER_MILLISECOND);
+ 
+       AutorouteEngine autorouteEngine =
+           router.board.initAutoroute(
+diff --git a/src/main/java/app/freerouting/autoroute/pipeline/BatchFanout.java b/src/main/java/app/freerouting/autoroute/pipeline/BatchFanout.java
+index 93072cb..013ab8a 100644
+--- a/src/main/java/app/freerouting/autoroute/pipeline/BatchFanout.java
++++ b/src/main/java/app/freerouting/autoroute/pipeline/BatchFanout.java
+@@ -237,7 +237,9 @@ public final class BatchFanout {
+           break;
+         }
+         double maxMilliseconds = baseMillisPerPin * (passNo + 1);
+-        final TimeLimit timeLimit = new TimeLimit((int) maxMilliseconds);
++        // perfboard FR-2: a count of checks, measured for fan-out, not the clock.
++        final TimeLimit timeLimit =
++            new TimeLimit((int) maxMilliseconds, TimeLimit.FANOUT_CHECKS_PER_MILLISECOND);
+         String fullPinName =
+             currentComponent.boardComponent.name + "-" + currentPin.boardPin.name();
+         int netNumber = currentPin.boardPin.getNetNumber(0);
+diff --git a/src/main/java/app/freerouting/datastructures/TimeLimit.java b/src/main/java/app/freerouting/datastructures/TimeLimit.java
+index 05d8208..1745924 100644
+--- a/src/main/java/app/freerouting/datastructures/TimeLimit.java
++++ b/src/main/java/app/freerouting/datastructures/TimeLimit.java
+@@ -1,23 +1,45 @@
+ package app.freerouting.datastructures;
+ 
+-import java.util.Date;
+-
+-/** Class used to cancel a performance critical algorithm after a time limit is exceeded. */
++/**
++ * Class used to cancel a performance critical algorithm after a limit is exceeded.
++ *
++ * <p>The limit counts work, not time: a check is one call of {@link #limitExceeded()}, and a limit of n
++ * milliseconds allows n × a number of checks per millisecond. Reading the clock made the result depend on how fast
++ * the machine ran at that moment (a busy machine stopped a step earlier and every later route changed); a count
++ * stops the same work at the same point on any machine (perfboard patch FR-2).
++ *
++ * <p>The numbers of checks per millisecond were measured with the clock (perfboard D1c-T2c, 12 runs on two boards,
++ * a quiet machine): each is 10 times the most checks per millisecond of its limit that any one step needed there,
++ * so on those boards a count never stops a step the clock let finish.
++ */
+ public class TimeLimit {
+ 
+-  private final long timeStamp;
+-  private int timeLimit;
++  /** The pull-tight's (the most measured: 3.017 checks per millisecond of its 1 s limit). */
++  public static final int CHECKS_PER_MILLISECOND = 31;
++
++  /** The search for one connection's (the most measured: 1.893). */
++  public static final int SEARCH_CHECKS_PER_MILLISECOND = 19;
++
++  /** Fan-out's, per pin (the most measured: 0.141). */
++  public static final int FANOUT_CHECKS_PER_MILLISECOND = 2;
+ 
+-  /** Creates a new instance with a time limit of milliSeconds milliseconds. */
++  private long checksAllowed;
++  private long checks;
++
++  /** Creates a new instance with a limit of milliSeconds milliseconds' worth of checks. */
+   public TimeLimit(int milliSeconds) {
+-    this.timeLimit = milliSeconds;
+-    this.timeStamp = new Date().getTime();
++    this(milliSeconds, CHECKS_PER_MILLISECOND);
++  }
++
++  /** Creates a new instance with a limit of milliSeconds × checksPerMillisecond checks. */
++  public TimeLimit(int milliSeconds, int checksPerMillisecond) {
++    this.checksAllowed = (long) milliSeconds * checksPerMillisecond;
+   }
+ 
+-  /** Returns true, if the time limit provided in the constructor of this class is exceeded. */
++  /** Counts one check; true once the checks allowed are used up. */
+   public boolean limitExceeded() {
+-    long currentTime = new Date().getTime();
+-    return currentTime - this.timeStamp > this.timeLimit;
++    this.checks++;
++    return this.checks > this.checksAllowed;
+   }
+ 
+   /** Multiplies this TimeLimit by factor. */
+@@ -25,8 +47,6 @@ public class TimeLimit {
+     if (factor <= 0) {
+       return;
+     }
+-    double newLimit = factor * this.timeLimit;
+-    newLimit = Math.min(newLimit, Integer.MAX_VALUE);
+-    this.timeLimit = (int) newLimit;
++    this.checksAllowed = (long) Math.min(factor * this.checksAllowed, Long.MAX_VALUE);
+   }
+ }
+diff --git a/src/test/java/app/freerouting/datastructures/TimeLimitTest.java b/src/test/java/app/freerouting/datastructures/TimeLimitTest.java
+new file mode 100644
+index 0000000..1d4a19c
+--- /dev/null
++++ b/src/test/java/app/freerouting/datastructures/TimeLimitTest.java
+@@ -0,0 +1,64 @@
++package app.freerouting.datastructures;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++import org.junit.jupiter.api.Test;
++
++/** perfboard patch FR-2: a limit counts checks, so a slow or stalled thread stops at the same point. */
++class TimeLimitTest {
++
++  @Test
++  void aLimitAllowsItsChecksAndNoMore() {
++    TimeLimit limit = new TimeLimit(2);
++
++    assertEquals(2L * TimeLimit.CHECKS_PER_MILLISECOND, checksBeforeExceeded(limit, 0));
++    assertTrue(limit.limitExceeded());
++  }
++
++  @Test
++  void aStalledThreadStopsAfterTheSameNumberOfChecks() {
++    long fast = checksBeforeExceeded(new TimeLimit(1), 0);
++    // Far longer than the 1 ms the clock allowed: the clock would have stopped at the first check after it.
++    long stalled = checksBeforeExceeded(new TimeLimit(1), 50);
++
++    assertEquals(fast, stalled);
++    assertEquals(TimeLimit.CHECKS_PER_MILLISECOND, stalled);
++  }
++
++  @Test
++  void multiplyScalesTheChecksAllowed() {
++    TimeLimit limit = new TimeLimit(1);
++    limit.multiply(3);
++
++    assertEquals(3L * TimeLimit.CHECKS_PER_MILLISECOND, checksBeforeExceeded(limit, 0));
++  }
++
++  @Test
++  void aLimitCanCountItsOwnChecksPerMillisecond() {
++    assertEquals(
++        2L * TimeLimit.FANOUT_CHECKS_PER_MILLISECOND,
++        checksBeforeExceeded(new TimeLimit(2, TimeLimit.FANOUT_CHECKS_PER_MILLISECOND), 0));
++  }
++
++  @Test
++  void aLimitOfZeroIsExceededAtTheFirstCheck() {
++    assertTrue(new TimeLimit(0).limitExceeded());
++    assertFalse(new TimeLimit(1).limitExceeded());
++  }
++
++  /** The checks before `limit` says it is exceeded; the first check waits `stallMillis` first. */
++  private static long checksBeforeExceeded(TimeLimit limit, long stallMillis) {
++    try {
++      Thread.sleep(stallMillis);
++    } catch (InterruptedException e) {
++      Thread.currentThread().interrupt();
++    }
++    long checks = 0;
++    while (!limit.limitExceeded()) {
++      checks++;
++    }
++    return checks;
++  }
++}

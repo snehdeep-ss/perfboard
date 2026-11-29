@@ -1,0 +1,57 @@
+# The test boards: one list for the integration tests, scripts/smoke.sh and scripts/bench.sh.
+# Format: one board per line, "<tier> <path>", the path relative to the repo root (no spaces).
+# Lines starting with '#' and empty lines are skipped. Boards are used in place, never written.
+# Why each board is here: docs/plan/milestones/M2-safe-edits.md, "Test boards (the corpus)".
+#
+# Tiers:
+#   core      every scripts/test.sh (integration tests), scripts/bench.sh, the spikes
+#   extended  scripts/smoke.sh (with core)
+#   stress    only on request (scripts/smoke.sh --with-huge)
+#   edge      one special case each; integration tests (with core)
+
+core     third_party/kicad/demos/ecc83/ecc83-pp.kicad_pcb
+core     third_party/kicad/demos/openair-max/One-Air-Max.kicad_pcb
+core     third_party/kicad/demos/cm5_minima/CM5_MINIMA_3.kicad_pcb
+# the small board where moving a part re-nets floating vias (ADR-0012)
+core     third_party/kicad/demos/multichannel/multichannel_mixer-unrouted.kicad_pcb
+
+# 263 teardrop zones; 4 fields saved without an ID (needs the seeded item IDs, ADR-0012)
+extended third_party/kicad/demos/royalblue54L_feather/RoyalBlue54L-Feather.kicad_pcb
+extended third_party/kicad/demos/tiny_tapeout/tinytapeout-demo.kicad_pcb
+extended third_party/kicad/demos/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb
+extended third_party/kicad/demos/pic_programmer/pic_programmer.kicad_pcb
+
+stress   third_party/kicad/demos/jetson-agx-thor-baseboard/jetson-agx-thor-baseboard.kicad_pcb
+stress   third_party/kicad/demos/vme-wren/vme-wren.kicad_pcb
+
+# footprint texts aligned left/right that keep themselves upright (broke the first undo, ADR-0012)
+edge     third_party/kicad/qa/data/pcbnew/line_ending_drc/line_ending_drc_pass.kicad_pcb
+# "embed fonts" on, with texts in an outline font: the fingerprint's side effect (BoardFingerprint.hpp)
+edge     tests/boards/embedded-fonts/embedded-fonts.kicad_pcb
+# ecc83 with its own "disallow" rules, read as Loom's layer limits (M7-T8; its README)
+edge     tests/boards/layer-rules/layer-rules.kicad_pcb
+# M5-T8a's scoped-DRC rules: physical, net class, area and courtyard by name, fromTo; parts with a keepout, a zone,
+# an edge cutout; silk across a slot; a via a part leaves on a pour (its README)
+edge     tests/boards/custom-rules/custom-rules.kicad_pcb
+# M5-T10's refill: vias and through-hole pads with "remove unused layers" next to two inner pours saved unfilled, and a
+# part whose own copper zone is saved filled (B8, B477; its README)
+edge     tests/boards/unused-layers/unused-layers.kicad_pcb
+# R1 inside a locked group: KiCad reports R1 locked whatever its own flag says (M3-T1, KiCad 240efade)
+edge     tests/boards/locked-group/locked-group.kicad_pcb
+# R1 scaled 1.5x (KiCad's footprint transform, with a courtyard), R2 at 12.345 degrees (off the 0.1 grid): the
+# model's pad math (M4-T5). Written by `kicad-cli pcb upgrade` from a copy of embedded-fonts, then R1's scale set.
+edge     tests/boards/scaled-footprint/scaled-footprint.kicad_pcb
+# M5-T14's power loops: a buck, a buck-boost (PMID and SYS), a decoupling pair and a pin named SW with no
+# inductor, every loop worked by hand (its README; written by its make-board.py)
+edge     tests/boards/power-loops/power-loops.kicad_pcb
+# L1-V2's power and ground joins: a GND plane on In1.Cu (typed "power"), a +3V3 pour on B.Cu, a VBUS pour on F.Cu
+# and three walled-in pins of a 0.5 mm pitch chip that need a thin stub (and two of them a via), worked by hand in
+# its README (written by its make-board.py)
+edge     tests/boards/pour-joins/pour-joins.kicad_pcb
+# M5-T16's return paths: a 4-layer board with a slot and a split in its planes and three layer changes, every
+# planted finding and every quiet control in its README (written by its make-board.py, filled and saved by KiCad)
+edge     tests/boards/return-path/return-path.kicad_pcb
+# M5-T17's too-thin check: a 4-layer board with tracks of planted widths (0.25 and 1 mm on one net, 0.506 and
+# 0.507 mm controls, an inner track) and a routed switch node, every answer in its README (written by its
+# make-board.py; no pours)
+edge     tests/boards/too-thin/too-thin.kicad_pcb

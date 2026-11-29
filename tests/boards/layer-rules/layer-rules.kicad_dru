@@ -1,0 +1,25 @@
+(version 1)
+# M7-T8's test board: ecc83 (2 layers, through-hole) with "disallow" rules that Loom reads as layer limits
+# (kicad::ReadRouting). The last rule names a place, so Loom can't read it: it is named and left to the DRC.
+
+(rule "u1a_gate_on_front_only"
+	(layer "B.Cu")
+	(condition "A.NetName == 'Net-(U1A-G)'")
+	(constraint disallow track))
+
+(rule "gnd_without_vias"
+	(condition "A.NetName == 'GND'")
+	(constraint disallow via))
+
+(rule "output_class_on_front_only"
+	(layer "B.Cu")
+	(condition "A.NetClass == 'Output'")
+	(constraint disallow track))
+
+(rule "u1b_cathode_without_holes"
+	(condition "A.NetName == 'Net-(U1B-K)'")
+	(constraint disallow hole))
+
+(rule "no_vias_inside_u1"
+	(condition "A.insideCourtyard('U1')")
+	(constraint disallow via))

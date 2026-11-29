@@ -1,0 +1,18 @@
+# Break: the board-edge rule off (M5-T7b): an edit that moves a part carrying a board edge says nothing of it
+# Catch: judged tinytapeout-demo custom-rules
+diff --git a/src/perfboard/kicad/ScopedDrc.cpp b/src/perfboard/kicad/ScopedDrc.cpp
+index 5b11f43..0a4a6c5 100644
+--- a/src/perfboard/kicad/ScopedDrc.cpp
++++ b/src/perfboard/kicad/ScopedDrc.cpp
+@@ -459,10 +459,7 @@ ScopedDrcResult ScopedDrc::Check(const ScopedDrcEdit& edit, const bool isPartsCh
+     }
+     const std::vector<FOOTPRINT*> moved = FindParts(board, edit.movedParts);
+     ScopedDrcResult result;
+-    ListTypes(
+-        std::ranges::any_of(
+-            moved, [this](const FOOTPRINT* footprint) { return m_special->outline.contains(footprint); }),
+-        result);
++    ListTypes(false, result); // M5-T11 break: the board-edge rule off
+     std::vector<ReportedFinding> reported;
+     std::optional<PartsFilter> parts;
+     if (!m_boardWideReason) { // else nothing is checked: no finding to look for

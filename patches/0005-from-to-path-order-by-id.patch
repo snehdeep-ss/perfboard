@@ -1,0 +1,70 @@
+perfboard patch 0005: a from-to path is found the same way in every run.
+
+What:  FROM_TO_CACHE finds the path between two pads (the rule condition fromTo('IC13-*','IC5-*')) with a
+       breadth-first search, uniquePathBetweenNodes, over each connectivity item's ConnectedItems(), which
+       CN_ITEM::Connect keeps sorted by memory address. The search keeps the first path it reaches and drops a
+       branch through an item another queued path already holds, so where two routes exist (a stub, a doubled
+       segment) the path it returns, and so the items a from-to length rule measures, follow memory order. This
+       patch walks each item's neighbours ordered by the parent's ID, then layer, then first anchor.
+Why:   BACKLOG B188 (the harness's TO_ENGINE.md item 15), after patch 0004. On vme-wren, rule
+       length_DDR_CMD_IC13_To_IC5 still read 17.6987 mm or 17.6744 mm on /DDR4-PS.A3 when the board was opened
+       again in one engine. The DRC's own rule lookup gave that net 42 items, one more track (a3d802ab...) than
+       the same from-to search run a moment later on the same board gave: DRC rebuilds the connectivity, with new
+       items at new addresses, so the search went another way.
+Upstream: yes, a bug fix: a DRC must give the same answer for the same board. Only the order the search looks at
+       neighbours changes; which items are connected never does. See also patches 0003 and 0004 (the same kind of
+       bug).
+diff --git a/pcbnew/connectivity/from_to_cache.cpp b/pcbnew/connectivity/from_to_cache.cpp
+index 9836ffd..66b3a65 100644
+--- a/pcbnew/connectivity/from_to_cache.cpp
++++ b/pcbnew/connectivity/from_to_cache.cpp
+@@ -17,8 +17,11 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ 
++#include <algorithm>
+ #include <cstdio>
+ #include <memory>
++#include <tuple>
++#include <vector>
+ 
+ #include <reporter.h>
+ #include <board.h>
+@@ -73,6 +76,28 @@ static bool isVertexVisited( CN_ITEM* v, const std::vector<CN_ITEM*>& path )
+ }
+ 
+ 
++// An item's neighbours in a fixed order (the parent's ID, the layer, the first anchor), not the address order
++// CN_ITEM::Connect keeps them in: the search below keeps the first path it finds and drops a branch through an
++// item another queued path holds, so the order decides which path a from-to length rule measures.
++static std::vector<CN_ITEM*> neighboursInIdOrder( const CN_ITEM* aItem )
++{
++    std::vector<CN_ITEM*> items = aItem->ConnectedItems();
++
++    auto key = []( const CN_ITEM* aCnItem )
++    {
++        const VECTOR2I anchor = aCnItem->AnchorCount() > 0 ? aCnItem->GetAnchor( 0 ) : VECTOR2I();
++        return std::make_tuple( aCnItem->Parent()->m_Uuid, aCnItem->Layer(), anchor.x, anchor.y );
++    };
++
++    std::sort( items.begin(), items.end(),
++               [&]( const CN_ITEM* a, const CN_ITEM* b )
++               {
++                   return key( a ) < key( b );
++               } );
++    return items;
++}
++
++
+ static PATH_STATUS uniquePathBetweenNodes( CN_ITEM* u, CN_ITEM* v, std::vector<CN_ITEM*>& outPath )
+ {
+     using Path = std::vector<CN_ITEM*>;
+@@ -99,7 +124,7 @@ static PATH_STATUS uniquePathBetweenNodes( CN_ITEM* u, CN_ITEM* v, std::vector<C
+             pathFound = true;
+         }
+ 
+-        for( CN_ITEM* ci : last->ConnectedItems() )
++        for( CN_ITEM* ci : neighboursInIdOrder( last ) )
+         {
+             bool vertexVisited = isVertexVisited( ci, path );
+ 

@@ -1,0 +1,4 @@
+# Line endings: LF in the repo and in every checkout, also for Windows-side tools (a script with CRLF line
+# endings breaks bash). Git finds binary files itself; the pictures are named to be safe.
+* text=auto eol=lf
+*.png binary

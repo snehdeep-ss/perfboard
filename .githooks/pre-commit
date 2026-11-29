@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Hard rule: the commit author/committer must be a human, never Claude or another AI.
+ident="$(git var GIT_AUTHOR_IDENT) $(git var GIT_COMMITTER_IDENT)"
+if echo "$ident" | grep -qiE 'claude|anthropic|noreply@anthropic|openai|copilot'; then
+  echo "commit rejected: author/committer looks like an AI identity: $ident" >&2
+  exit 1
+fi

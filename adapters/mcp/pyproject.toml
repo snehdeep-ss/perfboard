@@ -1,0 +1,61 @@
+[project]
+name = "perfboard-mcp"
+version = "0.1.0"
+description = "MCP adapter: lets an AI agent drive perfboard-engine serve (D1-T16)"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+# The generated code (scripts/mcp-setup.sh) needs grpcio and protobuf at least as new as grpcio-tools'.
+dependencies = [
+    "mcp>=2.3,<3",
+    "grpcio>=1.85",
+    "protobuf>=7.35",
+    "pydantic>=2",
+]
+
+[dependency-groups]
+dev = [
+    "grpcio-tools>=1.85",
+    "mypy>=1.15",
+    "mypy-protobuf>=3.6",
+    "pytest>=8.3",
+    "pyyaml>=6",
+    "ruff>=0.9",
+    "types-grpcio>=1.0.0.20250318",
+    "types-protobuf>=5.29",
+    "types-pyyaml>=6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/perfboard_mcp", "src/headtohead", "src/d1demo"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["build"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+mypy_path = "build/gen:src"
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["perfboard.engine.v2.*"]
+ignore_errors = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["build/gen", "src"]
+markers = [
+    "engine: needs a built perfboard-engine and the pinned Freerouting (slow)",
+    "kicad_cli: also needs kicad-cli built from our pinned KiCad (scripts/smoke.sh step 9b builds it)",
+    "long_route: one route of minutes (kit-dev-coldfire); skipped unless PERFBOARD_LONG_ROUTE=1 (B663)",
+]

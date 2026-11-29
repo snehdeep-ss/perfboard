@@ -1,0 +1,22 @@
+import ElectricPower
+from "lib.ato" import Chip3V3, Host3V3
+from "parts/R0402/R0402.ato" import R0402
+
+module App:
+    rail3v3 = new ElectricPower
+    assert rail3v3.voltage within 3.3V +/- 5%
+    rail5v = new ElectricPower
+    assert rail5v.voltage within 5V +/- 5%
+    chip = new Chip3V3
+    host = new Host3V3
+    host.power ~ rail3v3
+    host.i2c ~ chip.i2c
+    host.i2c.frequency = 400kHz
+    chip.power ~ rail3v3
+    r_scl = new R0402
+    r_scl.resistance = 2.2kohm +/- 1%
+    r_sda = new R0402
+    r_sda.resistance = 2.2kohm +/- 1%
+    chip.i2c.scl.line ~> r_scl ~> rail3v3.hv
+    chip.i2c.sda.line ~> r_sda ~> rail3v3.hv
+    rail3v3.hv ~ rail3v3.lv

@@ -1,0 +1,7 @@
+# GitHub's settings for the "New issue" page (B676 (a)). Blank issues stay on: a question or an idea does not
+# fit the bug form. The link points to the known problems, so a known one is found before it is reported.
+blank_issues_enabled: true
+contact_links:
+  - name: Known problems
+    url: https://github.com/snehdeep-ss/perfboard/blob/main/docs/known-problems.md
+    about: Read this first. Your problem may be known already, with a way around it.

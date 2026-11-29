@@ -1,0 +1,29 @@
+# Break: stale shapes, and wider: a placement commit no longer moves the board's time stamp, and the scoped run reads the edit's boxes before its set-up moves it. So a turned part keeps its cached box (M5-T4's miss: a long part's new neighbours left out), and every other cache the time stamp clears is stale for the edit's selection too. Either guard alone holds (M5-T11: each was broken alone first, and neither alone was caught)
+# Catch: judged tinytapeout-demo kit-dev-coldfire-xilinx_5213
+diff --git a/src/perfboard/kicad/BoardEditor.cpp b/src/perfboard/kicad/BoardEditor.cpp
+--- a/src/perfboard/kicad/BoardEditor.cpp
++++ b/src/perfboard/kicad/BoardEditor.cpp
+@@ -479,7 +479,6 @@
+             ApplyChange(footprint, change);
+         }
+     });
+-    m_board->IncrementTimeStamp(); // every box read from here on is of the shapes now (see the header)
+     result.undo.netChanges = ToNetChanges(commit.GetNetSideEffectsConst());
+     for (FOOTPRINT* footprint : touched) {
+         AddDamage(*footprint, damage);
+diff --git a/src/perfboard/kicad/ScopedDrc.cpp b/src/perfboard/kicad/ScopedDrc.cpp
+--- a/src/perfboard/kicad/ScopedDrc.cpp
++++ b/src/perfboard/kicad/ScopedDrc.cpp
+@@ -534,11 +534,11 @@
+     std::optional<PartsFilter> parts;
+     if (!m_boardWideReason) { // else nothing is checked: no finding to look for
+         SizeKicadThreadPool(m_threads);
+-        SetUpAsRunTests(*drc);
+         const int maxClearanceNm = board.GetMaxClearanceValue(); // on the whole board, before narrowing
+         const EditPlaces places =
+             MakeEditPlaces(board, moved, edit, BoardReachNm(*drc, board, maxClearanceNm), *m_special);
+         NearItems items = SelectItems(board, moved, places, *m_special);
++        SetUpAsRunTests(*drc);
+         result.danglingScope = std::move(items.danglingScope);
+         std::ranges::sort(result.danglingScope);
+         result.pairViewItems = static_cast<std::int64_t>(

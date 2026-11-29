@@ -1,0 +1,19 @@
+# Break: the boxes before the edit are not used: the old place is taken to be the new one (a part's old neighbours and a keepout part's old place go unchecked)
+# Catch: judged custom-rules RoyalBlue54L-Feather tinytapeout-demo
+diff --git a/src/perfboard/kicad/ScopedDrcView.cpp b/src/perfboard/kicad/ScopedDrcView.cpp
+index 73508bb..4277a27 100644
+--- a/src/perfboard/kicad/ScopedDrcView.cpp
++++ b/src/perfboard/kicad/ScopedDrcView.cpp
+@@ -128,11 +128,7 @@ EditPlaces MakeEditPlaces(BOARD& board, const std::vector<FOOTPRINT*>& moved, co
+         for (const PAD* pad : footprint->Pads()) {
+             places.nets.insert(pad->GetNetCode());
+         }
+-        const PartBox& part = edit.movedParts[i];
+-        const VECTOR2I origin(static_cast<int>(part.min.x.GetValue()),
+-                              static_cast<int>(part.min.y.GetValue()));
+-        const VECTOR2I end(static_cast<int>(part.max.x.GetValue()), static_cast<int>(part.max.y.GetValue()));
+-        places.before.emplace_back(origin, end - origin);
++        places.before.push_back(footprint->GetBoundingBox()); // M5-T11 break: the box before not used
+         if (special.IsPlacePart(footprint)) {
+             place.push_back(places.now.back());
+             place.push_back(places.before.back());

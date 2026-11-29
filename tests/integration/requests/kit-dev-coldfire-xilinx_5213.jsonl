@@ -1,0 +1,22 @@
+# perfboard-engine run requests for third_party/kicad/demos/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb (M2-T10).
+# Made once from the board's own parts (unique refdes, not locked). Expected revisions in the comments.
+{"apply": {"intent": "move ALLPST101, turn C107", "ops": [{"op_id": "move-ALLPST101", "rationale": "make room", "place_at": {"item": {"refdes": "ALLPST101"}, "position": {"x_nm": 153019000, "y_nm": 102989000}, "rotation_ddeg": 0}}, {"op_id": "turn-C107", "rationale": "align pin 1", "rotate": {"item": {"refdes": "C107"}, "rotation_ddeg": 900}}]}}
+# -> revision 1
+{"apply": {"intent": "flip C106, lock C105", "ops": [{"op_id": "flip-C106", "rationale": "bottom side", "flip": {"item": {"refdes": "C106"}}}, {"op_id": "lock-C105", "rationale": "fixed by the enclosure", "lock": {"item": {"refdes": "C105"}, "locked": true}}]}}
+# -> revision 2
+{"apply": {"dry_run": true, "intent": "try turning ALLPST101", "ops": [{"op_id": "try-ALLPST101", "rotate": {"item": {"refdes": "ALLPST101"}, "rotation_ddeg": 450}}]}}
+# dry run: no revision
+{"apply": {"intent": "one bad op: nothing is applied", "ops": [{"op_id": "turn-C107-again", "rotate": {"item": {"refdes": "C107"}, "rotation_ddeg": 900}}, {"op_id": "flip-missing", "flip": {"item": {"refdes": "NO_SUCH_PART"}}}]}}
+# rejected: no revision
+{"apply": {"allow_partial": true, "intent": "partial: the valid op is applied", "ops": [{"op_id": "turn-C106", "rotate": {"item": {"refdes": "C106"}, "rotation_ddeg": -900}}, {"op_id": "flip-missing", "flip": {"item": {"refdes": "NO_SUCH_PART"}}}]}}
+# -> revision 3
+{"apply": {"expect_revision": 99, "intent": "stale: rejected", "ops": [{"op_id": "flip-ALLPST101", "flip": {"item": {"refdes": "ALLPST101"}}}]}}
+{"apply": {"intent": "C105 is locked: rejected", "ops": [{"op_id": "move-C105", "place_at": {"item": {"refdes": "C105"}, "position": {"x_nm": 166846000, "y_nm": 94361000}, "rotation_ddeg": 0}}]}}
+{"undo": {"to_revision": 1, "intent": "back to after the first move"}}
+# -> revision 4
+{"undo": {"to_revision": 3, "intent": "redo"}}
+# -> revision 5
+{"apply": {"intent": "unlock C105, then move it", "ops": [{"op_id": "unlock-C105", "lock": {"item": {"refdes": "C105"}, "locked": false}}, {"op_id": "move-C105", "place_at": {"item": {"refdes": "C105"}, "position": {"x_nm": 166846000, "y_nm": 94361000}, "rotation_ddeg": 0}}]}}
+# -> revision 6
+{"fingerprint": {}}
+{"journal": {}}

@@ -1,0 +1,27 @@
+(version 1)
+# M5-T8a's test board (README.md): one rule of each kind the scoped DRC must find as the full DRC finds it.
+
+# A net class's own clearance: HV1 is in the class HV (custom-rules.kicad_pro).
+(rule "hv_clearance"
+	(condition "A.NetClass == 'HV' || B.NetClass == 'HV'")
+	(constraint clearance (min 1.5mm)))
+
+# An area found by name, and a copper pour at that (not a rule area): a hole in it must be 1.2 mm or more.
+(rule "pour_holes"
+	(condition "A.intersectsArea('GNDPOUR')")
+	(constraint hole_size (min 1.2mm)))
+
+# A courtyard found by name: no via under R2.
+(rule "no_vias_under_r2"
+	(condition "A.intersectsCourtyard('R2')")
+	(constraint disallow via))
+
+# A physical clearance (B458): what is on PHYS keeps 1 mm from any other item on its layer.
+(rule "physical_gap"
+	(condition "A.NetName == 'PHYS' || B.NetName == 'PHYS'")
+	(constraint physical_clearance (min 1mm)))
+
+# fromTo() with a constraint only a full DRC checks: the scoped answer must stay as it is.
+(rule "fromto_length"
+	(condition "A.fromTo('R1-1', 'R3-1')")
+	(constraint length (max 50mm)))

@@ -1,0 +1,15 @@
+# Break: the library check put back into the scoped run (B625): its types are dropped, so it changes no answer, only the time
+# Catch: test perfboard\.integration\.kernel\.ScopedDrcTest\.TheProvidersItRunsArePinned$
+# Build: perfboard-kernel-integration-test
+diff --git a/src/perfboard/kicad/ScopedDrc.cpp b/src/perfboard/kicad/ScopedDrc.cpp
+--- a/src/perfboard/kicad/ScopedDrc.cpp
++++ b/src/perfboard/kicad/ScopedDrc.cpp
+@@ -80,7 +80,7 @@
+ constexpr std::array<std::string_view, 10> k_needsPartOnly = {
+     "disallow",        "edge_clearance", "footprint checks", "hole_size", "miscellaneous",
+     "text_dimensions", "text_mirroring", "annular_width",    "width",     "diameter"};
+-constexpr std::array<std::string_view, 1> k_needsTouchedTracks = {"connectivity"};
++constexpr std::array<std::string_view, 2> k_needsTouchedTracks = {"connectivity", "library_parity"};
+ 
+ // The types those providers report (each one's reportViolation calls), provider by provider, less
+ // `solder_mask_bridge` and `isolated_copper`. Every other type of KiCad's is "not checked".

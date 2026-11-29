@@ -1,0 +1,22 @@
+# perfboard-engine run requests for third_party/kicad/demos/openair-max/One-Air-Max.kicad_pcb (M2-T10).
+# Made once from the board's own parts (unique refdes, not locked). Expected revisions in the comments.
+{"apply": {"intent": "move Solarpower1, turn C13", "ops": [{"op_id": "move-Solarpower1", "rationale": "make room", "place_at": {"item": {"refdes": "Solarpower1"}, "position": {"x_nm": 182280000, "y_nm": 117120000}, "rotation_ddeg": 900}}, {"op_id": "turn-C13", "rationale": "align pin 1", "rotate": {"item": {"refdes": "C13"}, "rotation_ddeg": 900}}]}}
+# -> revision 1
+{"apply": {"intent": "flip NTC1, lock DC1", "ops": [{"op_id": "flip-NTC1", "rationale": "bottom side", "flip": {"item": {"refdes": "NTC1"}}}, {"op_id": "lock-DC1", "rationale": "fixed by the enclosure", "lock": {"item": {"refdes": "DC1"}, "locked": true}}]}}
+# -> revision 2
+{"apply": {"dry_run": true, "intent": "try turning Solarpower1", "ops": [{"op_id": "try-Solarpower1", "rotate": {"item": {"refdes": "Solarpower1"}, "rotation_ddeg": 450}}]}}
+# dry run: no revision
+{"apply": {"intent": "one bad op: nothing is applied", "ops": [{"op_id": "turn-C13-again", "rotate": {"item": {"refdes": "C13"}, "rotation_ddeg": 900}}, {"op_id": "flip-missing", "flip": {"item": {"refdes": "NO_SUCH_PART"}}}]}}
+# rejected: no revision
+{"apply": {"allow_partial": true, "intent": "partial: the valid op is applied", "ops": [{"op_id": "turn-NTC1", "rotate": {"item": {"refdes": "NTC1"}, "rotation_ddeg": -900}}, {"op_id": "flip-missing", "flip": {"item": {"refdes": "NO_SUCH_PART"}}}]}}
+# -> revision 3
+{"apply": {"expect_revision": 99, "intent": "stale: rejected", "ops": [{"op_id": "flip-Solarpower1", "flip": {"item": {"refdes": "Solarpower1"}}}]}}
+{"apply": {"intent": "DC1 is locked: rejected", "ops": [{"op_id": "move-DC1", "place_at": {"item": {"refdes": "DC1"}, "position": {"x_nm": 191260000, "y_nm": 116420000}, "rotation_ddeg": 0}}]}}
+{"undo": {"to_revision": 1, "intent": "back to after the first move"}}
+# -> revision 4
+{"undo": {"to_revision": 3, "intent": "redo"}}
+# -> revision 5
+{"apply": {"intent": "unlock DC1, then move it", "ops": [{"op_id": "unlock-DC1", "lock": {"item": {"refdes": "DC1"}, "locked": false}}, {"op_id": "move-DC1", "place_at": {"item": {"refdes": "DC1"}, "position": {"x_nm": 191260000, "y_nm": 116420000}, "rotation_ddeg": 0}}]}}
+# -> revision 6
+{"fingerprint": {}}
+{"journal": {}}

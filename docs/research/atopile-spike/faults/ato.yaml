@@ -1,0 +1,23 @@
+requires-atopile: "^0.15.0"
+paths:
+  src: ./
+  layout: ./layouts
+builds:
+  ok:
+    entry: ok.ato:App
+  f1_short:
+    entry: f1_short.ato:App
+  f2_voltage:
+    entry: f2_voltage.ato:App
+  f3_nopull:
+    entry: f3_nopull.ato:App
+  f4_pullvalue:
+    entry: f4_pullvalue.ato:App
+  f5_odnopull:
+    entry: f5_odnopull.ato:App
+  f6_floatingpower:
+    entry: f6_floatingpower.ato:App
+  f7_swap:
+    entry: f7_swap.ato:App
+  f8_contradiction:
+    entry: f8_contradiction.ato:App

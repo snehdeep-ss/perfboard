@@ -1,0 +1,80 @@
+perfboard patch 0008: a hidden setting that lifts the DRC's limit on findings per type
+
+What:  KICAD_DRC_VIOLATION_LIMIT, if set to more than 0, replaces KiCad's limits of 199 findings per type (499 for
+       clearance and unconnected items) wherever the DRC engine sets them. Unset, nothing changes.
+Why:   Past the limit KiCad's answers are wrong, not just short. Past 199 shorts, the next overlaps are reported as
+       clearance with an actual of 0 (M5-T3 found 263). Past the limit on clearance, other checks are skipped
+       (drc_test_provider_copper_clearance.cpp). And which findings make the list depends on KiCad's threads, so two
+       runs differ (BACKLOG B3, B6). `m_errorLimits` is private and RunTests sets it from constants every run, so nothing
+       from outside can change it. Don't set it near INT_MAX: the solder mask provider reserves memory for that many
+       findings (drc_test_provider_solder_mask.cpp), which ends in std::bad_alloc. The engine uses 100,000.
+Upstream: maybe, as an advanced setting (ADVANCED_CFG). An environment variable touches one file here, against a header
+       that most of KiCad includes.
+--- a/pcbnew/drc/drc_engine.cpp
++++ b/pcbnew/drc/drc_engine.cpp
+@@ -19,6 +19,7 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ 
++#include <cstdlib>
+ #include <atomic>
+ #include <set>
+ #include <wx/log.h>
+@@ -59,6 +60,18 @@
+ #define ERROR_LIMIT 199
+ #define EXTENDED_ERROR_LIMIT 499
+ 
++// KICAD_DRC_VIOLATION_LIMIT, if set to more than 0, replaces both limits above.
++static int errorLimitOr( int aDefault )
++{
++    static const int s_limit = []()
++    {
++        const char* text = std::getenv( "KICAD_DRC_VIOLATION_LIMIT" );
++        return text ? std::atoi( text ) : 0;
++    }();
++
++    return s_limit > 0 ? s_limit : aDefault;
++}
++
+ 
+ /**
+  * Flag to enable DRC profile timing logging.
+@@ -99,7 +112,7 @@ DRC_ENGINE::DRC_ENGINE( BOARD* aBoard, BOARD_DESIGN_SETTINGS *aSettings ) :
+     m_errorLimits.resize( DRCE_LAST + 1 );
+ 
+     for( int ii = DRCE_FIRST; ii <= DRCE_LAST; ++ii )
+-        m_errorLimits[ii] = ERROR_LIMIT;
++        m_errorLimits[ii] = errorLimitOr( ERROR_LIMIT );
+ }
+ 
+ 
+@@ -849,7 +862,7 @@ void DRC_ENGINE::InitEngine( const std::shared_ptr<DRC_RULE>& rule )
+     }
+ 
+     for( int ii = DRCE_FIRST; ii <= DRCE_LAST; ++ii )
+-        m_errorLimits[ii] = ERROR_LIMIT;
++        m_errorLimits[ii] = errorLimitOr( ERROR_LIMIT );
+ 
+     m_rulesValid = true;
+ }
+@@ -927,7 +940,7 @@ void DRC_ENGINE::InitEngine( const wxFileName& aRulePath )
+     }
+ 
+     for( int ii = DRCE_FIRST; ii <= DRCE_LAST; ++ii )
+-        m_errorLimits[ ii ] = ERROR_LIMIT;
++        m_errorLimits[ ii ] = errorLimitOr( ERROR_LIMIT );
+ 
+     m_rulesValid = true;
+ }
+@@ -947,9 +960,9 @@ void DRC_ENGINE::RunTests( EDA_UNITS aUnits, bool aReportAllTrackErrors, bool aT
+         if( m_designSettings->Ignore( ii ) )
+             m_errorLimits[ ii ] = 0;
+         else if( ii == DRCE_CLEARANCE || ii == DRCE_UNCONNECTED_ITEMS )
+-            m_errorLimits[ ii ] = EXTENDED_ERROR_LIMIT;
++            m_errorLimits[ ii ] = errorLimitOr( EXTENDED_ERROR_LIMIT );
+         else
+-            m_errorLimits[ ii ] = ERROR_LIMIT;
++            m_errorLimits[ ii ] = errorLimitOr( ERROR_LIMIT );
+     }
+ 
+     DRC_TEST_PROVIDER::Init();

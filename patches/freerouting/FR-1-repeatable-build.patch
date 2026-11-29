@@ -1,0 +1,47 @@
+perfboard Freerouting patch FR-1: every build of v2.5.0 gives the release's jar, byte for byte.
+
+What:  The build writes the clock's date and time and this machine's user name into the jar: its info file
+       (the manifest's Build-Date, Build-Time and Built-By) and the version strings (the generated
+       FREEROUTING_BUILD_DATE). This patch writes the release's values instead: 2026-10-05 16:02:03.967 UTC,
+       built by "runner" (as GitHub's build machine wrote them into the release jar). Gradle 9 already
+       writes the jar's files in a fixed order with fixed file times. With this patch comes
+       FR-1-gradle-verification-metadata.xml, copied to gradle/verification-metadata.xml: the sha256 of
+       every library and Gradle plugin the build downloads (481 of them, written by Gradle's
+       --write-verification-metadata sha256), so Gradle refuses a changed download before it runs it.
+       The list must be written with an EMPTY Gradle cache (GRADLE_USER_HOME): from a cache that already
+       holds the files, Gradle leaves out some it reads only from the cache. The first list (462, written
+       2026-11-02 from a full cache) lacked 29 files, all POMs and BOM .module files (no jar), so a fresh
+       checkout's build stopped at "junit-bom-5.14.3.module" (BACKLOG B838). They were added 2026-11-23
+       from a run with an empty cache; each file's sha256 equals the same file downloaded on 2026-11-02, so
+       nothing upstream changed. Nothing else in the list changed; the jar is the same (its sha256 below).
+Why:   D1c-T2b (BACKLOG B195): perfboard builds Freerouting itself, so that later patches (FR-2) can make
+       its routes the same on any machine. With this patch, the pinned commit (b647a2f, tag v2.5.0) built
+       by Temurin 25.0.4.1 gives sha256 8d1519cf...0679, the release jar's: our build is the release.
+Upstream: not as it is (it pins one release's date). Upstream could take the build time from the
+       commit's date instead (SOURCE_DATE_EPOCH), which makes every build repeatable (BACKLOG B204).
+diff --git a/build.gradle b/build.gradle
+index f5ab19a..4166d6e 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -233,9 +233,9 @@ dependencies {
+ ext {
+     mainClassName = 'app.freerouting.Freerouting'
+ 
+-    def buildDateTime = new Date()
+-    buildDate = buildDateTime.format('yyyy-MM-dd')
+-    buildTime = buildDateTime.format('HH:mm:ss.SSSZ')
++    // perfboard FR-1: the release's build date and time, not the clock's, so every build of this commit is the same.
++    buildDate = '2026-10-05'
++    buildTime = '16:02:03.967+0000'
+ }
+ 
+ def includeSlowTests = providers.gradleProperty('includeSlowTests')
+@@ -252,7 +252,7 @@ def buildRevision = providers.environmentVariable('BUILD_REVISION')
+ 
+ def manifestAttributes = [
+         'Automatic-Module-Name' : 'app.freerouting',
+-        'Built-By'              : System.properties['user.name'],
++        'Built-By'              : 'runner', // perfboard FR-1: the release's builder name, not this machine's
+         'Created-By'            : "${System.properties['java.version']} (${System.properties['java.vendor']} ${System.properties['java.vm.version']})",
+         'Build-Date'            : project.buildDate,
+         'Build-Time'            : project.buildTime,

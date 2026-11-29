@@ -1,0 +1,16 @@
+# perfboard C++ style (our code only; third_party/ is excluded via its own .clang-format-ignore)
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 110
+PointerAlignment: Left
+AccessModifierOffset: -4
+AllowShortFunctionsOnASingleLine: InlineOnly
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterClass: true
+  AfterStruct: true
+  AfterFunction: true
+  AfterNamespace: false
+  AfterControlStatement: false
+SortIncludes: CaseSensitive
+IncludeBlocks: Regroup

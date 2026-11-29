@@ -1,0 +1,5 @@
+# perfboard-engine run requests for third_party/kicad/demos/multichannel/multichannel_mixer-unrouted.kicad_pcb (D1-T7), made by:
+#   build/Release/bin/perfboard-bench third_party/kicad/demos/multichannel/multichannel_mixer-unrouted.kicad_pcb --requests --movable-off-board --gap-um 1000
+# Revision 1: the search's winner, from the board as shipped.
+{"optimize_placement":{"gap_nm":1000000,"intent":"place the 19 parts the job moves","movable":[{"refdes":"R16"},{"refdes":"R23"},{"refdes":"C20"},{"refdes":"R22"},{"refdes":"C21"},{"refdes":"R18"},{"refdes":"C19"},{"refdes":"R17"},{"refdes":"C15"},{"refdes":"R21"},{"refdes":"R25"},{"refdes":"C18"},{"refdes":"C16"},{"refdes":"R20"},{"refdes":"C17"},{"refdes":"IC3"},{"refdes":"R15"},{"refdes":"R24"},{"refdes":"R19"}],"seed":1,"seeds":8}}
+{"journal": {}}

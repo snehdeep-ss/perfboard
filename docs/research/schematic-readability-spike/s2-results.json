@@ -1,0 +1,1562 @@
+{
+ "designs": [
+  {
+   "accepted": 4,
+   "design": "Battery-Holder",
+   "erc": {
+    "errors": 10,
+    "types": {
+     "lib_symbol_issues": [
+      0,
+      35
+     ],
+     "pin_not_driven": [
+      10,
+      0
+     ],
+     "pin_to_pin": [
+      0,
+      54
+     ]
+    },
+    "warnings": 89
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 27,
+    "same_name": 24
+   },
+   "proof_pins": {
+    "equal": false,
+    "why": "kicad-cli's netlist of the saved copy against the design: 5 nets only in ours, 1 only in the other; pins only in ours: F1.1, F1.2, PWR_SW1.1, PWR_SW1.2, PWR_SW1.3, PWR_SW1.4, PWR_SW1.5, PWR_SW1.6; e.g. ours BAT1.6 C1.2 PWR_SW1.4 PWR_SW1.6 R4.1 R5.1"
+   },
+   "refusals": [
+    {
+     "codes": [
+      "BAD_REFDES_PREFIX",
+      "UNKNOWN_REF"
+     ],
+     "transaction": 2
+    }
+   ],
+   "run_exit": "0",
+   "sheets": {
+    "Battery-Holder": {
+     "R1": 3.72,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 0.0,
+     "anchors": 4,
+     "crossings": 0,
+     "group_not_nearest_v3": 18,
+     "group_too_far_v3": 13,
+     "hpwl_sum_mm": 0.0,
+     "labels": 93,
+     "labels_global": 93,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 0,
+     "parts": 35,
+     "parts_in_group_v3": 0,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 31,
+     "power_symbols": 0,
+     "pwr_flags": 0,
+     "signal_nets": 25,
+     "small_parts": 31,
+     "wire_in_pieces_mm": 10.16,
+     "wired_pieces": 4,
+     "wires": 93
+    }
+   },
+   "transactions": 5,
+   "went_through": false
+  },
+  {
+   "accepted": 3,
+   "design": "CM5_MINIMA_3",
+   "erc": {
+    "errors": 1,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      4
+     ],
+     "lib_symbol_issues": [
+      0,
+      47
+     ],
+     "power_pin_not_driven": [
+      1,
+      0
+     ]
+    },
+    "warnings": 51
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 11,
+    "same_name": 11
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 14 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "CM5_MINIMA_3": {
+     "R1": 3.5,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 0.0,
+     "anchors": 2,
+     "crossings": 0,
+     "group_not_nearest_v3": 3,
+     "group_too_far_v3": 3,
+     "hpwl_sum_mm": 0.0,
+     "labels": 14,
+     "labels_global": 14,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 4,
+     "parts": 20,
+     "parts_in_group_v3": 0,
+     "parts_no_group_v3": 12,
+     "parts_with_group_v3": 6,
+     "power_symbols": 25,
+     "pwr_flags": 2,
+     "signal_nets": 4,
+     "small_parts": 18,
+     "wire_in_pieces_mm": 5.08,
+     "wired_pieces": 2,
+     "wires": 39
+    }
+   },
+   "transactions": 3,
+   "went_through": true
+  },
+  {
+   "accepted": 5,
+   "design": "Debugger",
+   "erc": {
+    "errors": 2,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      6
+     ],
+     "lib_symbol_issues": [
+      0,
+      71
+     ],
+     "pin_to_pin": [
+      0,
+      27
+     ],
+     "power_pin_not_driven": [
+      2,
+      0
+     ]
+    },
+    "warnings": 104
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 28,
+    "same_name": 28
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 47 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "Debugger": {
+     "R1": 3.111111111111111,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 20.833333333333332,
+     "anchors": 5,
+     "crossings": 0,
+     "group_not_nearest_v3": 13,
+     "group_too_far_v3": 6,
+     "hpwl_sum_mm": 0.0,
+     "labels": 56,
+     "labels_global": 56,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 6,
+     "parts": 29,
+     "parts_in_group_v3": 5,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 24,
+     "power_symbols": 40,
+     "pwr_flags": 2,
+     "signal_nets": 18,
+     "small_parts": 24,
+     "wire_in_pieces_mm": 15.24,
+     "wired_pieces": 6,
+     "wires": 96
+    }
+   },
+   "transactions": 5,
+   "went_through": true
+  },
+  {
+   "accepted": 5,
+   "design": "IO",
+   "erc": {
+    "errors": 0,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      12
+     ],
+     "lib_symbol_issues": [
+      0,
+      44
+     ]
+    },
+    "warnings": 56
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 22,
+    "same_name": 17
+   },
+   "proof_pins": {
+    "equal": false,
+    "why": "kicad-cli's netlist of the saved copy against the design: 6 nets only in ours, 3 only in the other; pins only in ours: R6.1, R6.2, U2.1, U2.2, U2.3, U2.4, U2.5; e.g. ours C1.2 C2.2 D1.3 J1.3 J2.2 J2.6"
+   },
+   "refusals": [
+    {
+     "codes": [
+      "DRAWING_OVERLAP"
+     ],
+     "transaction": 6
+    }
+   ],
+   "run_exit": "0",
+   "sheets": {
+    "IO": {
+     "R1": 5.2,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 40.0,
+     "anchors": 5,
+     "crossings": 0,
+     "group_not_nearest_v3": 4,
+     "group_too_far_v3": 2,
+     "hpwl_sum_mm": 0.0,
+     "labels": 26,
+     "labels_global": 26,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 12,
+     "parts": 15,
+     "parts_in_group_v3": 4,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 10,
+     "power_symbols": 26,
+     "pwr_flags": 3,
+     "signal_nets": 5,
+     "small_parts": 10,
+     "wire_in_pieces_mm": 2.54,
+     "wired_pieces": 1,
+     "wires": 52
+    }
+   },
+   "transactions": 6,
+   "went_through": false
+  },
+  {
+   "accepted": 2,
+   "design": "PCIe-M2",
+   "erc": {
+    "errors": 6,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      9
+     ],
+     "lib_symbol_issues": [
+      0,
+      77
+     ],
+     "pin_not_driven": [
+      5,
+      0
+     ],
+     "power_pin_not_driven": [
+      1,
+      0
+     ]
+    },
+    "warnings": 86
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 18,
+    "same_name": 18
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 56 nets equal"
+   },
+   "refusals": [
+    {
+     "codes": [
+      "BAD_SYMBOL"
+     ],
+     "transaction": 3
+    }
+   ],
+   "run_exit": "0",
+   "sheets": {
+    "PCIe-M2": {
+     "R1": 4.2,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 12.5,
+     "anchors": 2,
+     "crossings": 0,
+     "group_not_nearest_v3": 8,
+     "group_too_far_v3": 6,
+     "hpwl_sum_mm": 0.0,
+     "labels": 21,
+     "labels_global": 21,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 9,
+     "parts": 18,
+     "parts_in_group_v3": 2,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 16,
+     "power_symbols": 57,
+     "pwr_flags": 2,
+     "signal_nets": 5,
+     "small_parts": 16,
+     "wire_in_pieces_mm": 0.0,
+     "wired_pieces": 0,
+     "wires": 78
+    }
+   },
+   "transactions": 3,
+   "went_through": false
+  },
+  {
+   "accepted": 0,
+   "design": "Solar-Module",
+   "erc": {
+    "errors": 0,
+    "types": {},
+    "warnings": 0
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 30,
+    "same_name": 0
+   },
+   "proof_pins": {
+    "equal": false,
+    "why": "kicad-cli's netlist of the saved copy against the design: 34 nets only in ours, 0 only in the other; pins only in ours: Battery1.1, Battery1.2, C1.1, C1.2, C10.1, C10.2, C11.1, C11.2; e.g. ours Battery1.1 C1.2 C6.2 R17.1 R9.2 TP2.1"
+   },
+   "refusals": [
+    {
+     "codes": [
+      "BAD_REFDES_PREFIX",
+      "UNKNOWN_REF"
+     ],
+     "transaction": 1
+    },
+    {
+     "codes": [
+      "UNKNOWN_REF",
+      "UNKNOWN_SHEET"
+     ],
+     "transaction": 2
+    }
+   ],
+   "run_exit": "0",
+   "sheets": {},
+   "transactions": 2,
+   "went_through": false
+  },
+  {
+   "accepted": 4,
+   "design": "ampli_ht",
+   "erc": {
+    "errors": 2,
+    "types": {
+     "lib_symbol_issues": [
+      0,
+      44
+     ],
+     "power_pin_not_driven": [
+      2,
+      0
+     ]
+    },
+    "warnings": 44
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 25,
+    "same_name": 25
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 25 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "ampli_ht": {
+     "R1": 2.6363636363636362,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 0.0,
+     "anchors": 3,
+     "crossings": 0,
+     "group_not_nearest_v3": 5,
+     "group_too_far_v3": 11,
+     "hpwl_sum_mm": 0.0,
+     "labels": 58,
+     "labels_global": 58,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 0,
+     "parts": 29,
+     "parts_in_group_v3": 0,
+     "parts_no_group_v3": 10,
+     "parts_with_group_v3": 16,
+     "power_symbols": 13,
+     "pwr_flags": 1,
+     "signal_nets": 22,
+     "small_parts": 26,
+     "wire_in_pieces_mm": 0.0,
+     "wired_pieces": 0,
+     "wires": 71
+    }
+   },
+   "transactions": 4,
+   "went_through": true
+  },
+  {
+   "accepted": 11,
+   "design": "beacon-like",
+   "erc": {
+    "errors": 7,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      20
+     ],
+     "lib_symbol_issues": [
+      0,
+      90
+     ],
+     "pin_not_driven": [
+      2,
+      0
+     ],
+     "pin_to_pin": [
+      3,
+      0
+     ],
+     "power_pin_not_driven": [
+      2,
+      0
+     ]
+    },
+    "warnings": 110
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 51,
+    "same_name": 51
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 55 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "power": {
+     "R1": 2.125,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 0.0,
+     "anchors": 2,
+     "crossings": 0,
+     "group_not_nearest_v3": 11,
+     "group_too_far_v3": 1,
+     "hpwl_sum_mm": 0.0,
+     "labels": 17,
+     "labels_global": 17,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 4,
+     "parts": 14,
+     "parts_in_group_v3": 0,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 12,
+     "power_symbols": 41,
+     "pwr_flags": 2,
+     "signal_nets": 8,
+     "small_parts": 12,
+     "wire_in_pieces_mm": 0.0,
+     "wired_pieces": 0,
+     "wires": 58
+    },
+    "radio": {
+     "R1": 2.789473684210526,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 23.076923076923077,
+     "anchors": 2,
+     "crossings": 0,
+     "group_not_nearest_v3": 10,
+     "group_too_far_v3": 0,
+     "hpwl_sum_mm": 0.0,
+     "labels": 53,
+     "labels_global": 53,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 16,
+     "parts": 15,
+     "parts_in_group_v3": 3,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 13,
+     "power_symbols": 18,
+     "pwr_flags": 0,
+     "signal_nets": 19,
+     "small_parts": 13,
+     "wire_in_pieces_mm": 5.08,
+     "wired_pieces": 2,
+     "wires": 71
+    }
+   },
+   "transactions": 11,
+   "went_through": true
+  },
+  {
+   "accepted": 3,
+   "design": "channel_strip",
+   "erc": {
+    "errors": 2,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      1
+     ],
+     "lib_symbol_issues": [
+      0,
+      37
+     ],
+     "pin_not_driven": [
+      1,
+      0
+     ],
+     "power_pin_not_driven": [
+      1,
+      0
+     ]
+    },
+    "warnings": 38
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 22,
+    "same_name": 22
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 22 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "channel_strip": {
+     "R1": 2.9473684210526314,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 0.0,
+     "anchors": 2,
+     "crossings": 0,
+     "group_not_nearest_v3": 15,
+     "group_too_far_v3": 8,
+     "hpwl_sum_mm": 0.0,
+     "labels": 56,
+     "labels_global": 56,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 1,
+     "parts": 26,
+     "parts_in_group_v3": 0,
+     "parts_no_group_v3": 1,
+     "parts_with_group_v3": 23,
+     "power_symbols": 9,
+     "pwr_flags": 1,
+     "signal_nets": 19,
+     "small_parts": 24,
+     "wire_in_pieces_mm": 0.0,
+     "wired_pieces": 0,
+     "wires": 65
+    }
+   },
+   "transactions": 3,
+   "went_through": true
+  },
+  {
+   "accepted": 4,
+   "design": "complex_hierarchy",
+   "erc": {
+    "errors": 1,
+    "types": {
+     "lib_symbol_issues": [
+      0,
+      27
+     ],
+     "power_pin_not_driven": [
+      1,
+      0
+     ]
+    },
+    "warnings": 27
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 8,
+    "same_name": 8
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 10 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "complex_hierarchy": {
+     "R1": 2.0,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 16.666666666666668,
+     "anchors": 3,
+     "crossings": 0,
+     "group_not_nearest_v3": 2,
+     "group_too_far_v3": 3,
+     "hpwl_sum_mm": 0.0,
+     "labels": 8,
+     "labels_global": 8,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 0,
+     "parts": 10,
+     "parts_in_group_v3": 1,
+     "parts_no_group_v3": 1,
+     "parts_with_group_v3": 6,
+     "power_symbols": 16,
+     "pwr_flags": 1,
+     "signal_nets": 4,
+     "small_parts": 7,
+     "wire_in_pieces_mm": 0.0,
+     "wired_pieces": 0,
+     "wires": 24
+    }
+   },
+   "transactions": 4,
+   "went_through": true
+  },
+  {
+   "accepted": 9,
+   "design": "ecc83-pp",
+   "erc": {
+    "errors": 0,
+    "types": {
+     "lib_symbol_issues": [
+      0,
+      25
+     ]
+    },
+    "warnings": 25
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 9,
+    "same_name": 9
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 13 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "ecc83-pp": {
+     "R1": 2.75,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 0.0,
+     "anchors": 9,
+     "crossings": 0,
+     "group_not_nearest_v3": 5,
+     "group_too_far_v3": 1,
+     "hpwl_sum_mm": 0.0,
+     "labels": 22,
+     "labels_global": 22,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 0,
+     "parts": 15,
+     "parts_in_group_v3": 0,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 6,
+     "power_symbols": 7,
+     "pwr_flags": 1,
+     "signal_nets": 8,
+     "small_parts": 6,
+     "wire_in_pieces_mm": 0.0,
+     "wired_pieces": 0,
+     "wires": 29
+    }
+   },
+   "transactions": 9,
+   "went_through": true
+  },
+  {
+   "accepted": 8,
+   "design": "interf_u",
+   "erc": {
+    "errors": 1,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      28
+     ],
+     "lib_symbol_issues": [
+      0,
+      54
+     ],
+     "power_pin_not_driven": [
+      1,
+      0
+     ]
+    },
+    "warnings": 82
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 110,
+    "same_name": 20
+   },
+   "proof_pins": {
+    "equal": false,
+    "why": "kicad-cli's netlist of the saved copy against the design: 117 nets only in ours, 57 only in the other; pins only in ours: C5.1, C5.2, C6.1, C6.2, D1.1, D1.2, D2.1, D2.2; pins only in the other: U4.1; e.g. ours BUS1.1 BUS1.31 C1.2 C2.2 C3.2 C4.2"
+   },
+   "refusals": [
+    {
+     "codes": [
+      "HIDDEN_POWER_PIN",
+      "UNKNOWN_REF"
+     ],
+     "transaction": 8
+    },
+    {
+     "codes": [
+      "HIDDEN_POWER_PIN",
+      "UNKNOWN_REF"
+     ],
+     "transaction": 10
+    }
+   ],
+   "run_exit": "0",
+   "sheets": {
+    "interf_u": {
+     "R1": 2.840909090909091,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 0.0,
+     "anchors": 8,
+     "crossings": 0,
+     "group_not_nearest_v3": 1,
+     "group_too_far_v3": 3,
+     "hpwl_sum_mm": 0.0,
+     "labels": 125,
+     "labels_global": 125,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 28,
+     "parts": 12,
+     "parts_in_group_v3": 0,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 4,
+     "power_symbols": 41,
+     "pwr_flags": 1,
+     "signal_nets": 44,
+     "small_parts": 4,
+     "wire_in_pieces_mm": 0.0,
+     "wired_pieces": 0,
+     "wires": 166
+    }
+   },
+   "transactions": 10,
+   "went_through": false
+  },
+  {
+   "accepted": 2,
+   "design": "level_shifter_x8",
+   "erc": {
+    "errors": 3,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      16
+     ],
+     "lib_symbol_issues": [
+      0,
+      24
+     ],
+     "power_pin_not_driven": [
+      3,
+      0
+     ]
+    },
+    "warnings": 40
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 19,
+    "same_name": 19
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 23 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "level_shifter_x8": {
+     "R1": null,
+     "R2": null,
+     "R3": null,
+     "R4_v3": 25.0,
+     "anchors": 2,
+     "crossings": 0,
+     "group_not_nearest_v3": 0,
+     "group_too_far_v3": 3,
+     "hpwl_sum_mm": 0.0,
+     "labels": 16,
+     "labels_global": 16,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 16,
+     "parts": 6,
+     "parts_in_group_v3": 1,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 4,
+     "power_symbols": 18,
+     "pwr_flags": 0,
+     "signal_nets": 0,
+     "small_parts": 4,
+     "wire_in_pieces_mm": 0.0,
+     "wired_pieces": 0,
+     "wires": 34
+    }
+   },
+   "transactions": 2,
+   "went_through": true
+  },
+  {
+   "accepted": 3,
+   "design": "multichannel_mixer",
+   "erc": {
+    "errors": 1,
+    "types": {
+     "lib_symbol_issues": [
+      0,
+      27
+     ],
+     "pin_not_connected": [
+      1,
+      0
+     ],
+     "pin_to_pin": [
+      0,
+      3
+     ]
+    },
+    "warnings": 30
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 7,
+    "same_name": 7
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 8 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "multichannel_mixer": {
+     "R1": 3.0,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 0.0,
+     "anchors": 3,
+     "crossings": 0,
+     "group_not_nearest_v3": 6,
+     "group_too_far_v3": 1,
+     "hpwl_sum_mm": 0.0,
+     "labels": 15,
+     "labels_global": 15,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 0,
+     "parts": 10,
+     "parts_in_group_v3": 0,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 7,
+     "power_symbols": 14,
+     "pwr_flags": 2,
+     "signal_nets": 5,
+     "small_parts": 7,
+     "wire_in_pieces_mm": 0.0,
+     "wired_pieces": 0,
+     "wires": 29
+    }
+   },
+   "transactions": 3,
+   "went_through": true
+  },
+  {
+   "accepted": 1,
+   "design": "nPM1300",
+   "erc": {
+    "errors": 7,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      7
+     ],
+     "lib_symbol_issues": [
+      0,
+      51
+     ],
+     "pin_not_driven": [
+      1,
+      0
+     ],
+     "pin_to_pin": [
+      2,
+      0
+     ],
+     "power_pin_not_driven": [
+      4,
+      0
+     ]
+    },
+    "warnings": 58
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 19,
+    "same_name": 19
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 23 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "nPM1300": {
+     "R1": 3.4,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 0.0,
+     "anchors": 1,
+     "crossings": 0,
+     "group_not_nearest_v3": 0,
+     "group_too_far_v3": 12,
+     "hpwl_sum_mm": 0.0,
+     "labels": 17,
+     "labels_global": 17,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 7,
+     "parts": 13,
+     "parts_in_group_v3": 0,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 12,
+     "power_symbols": 38,
+     "pwr_flags": 0,
+     "signal_nets": 5,
+     "small_parts": 12,
+     "wire_in_pieces_mm": 0.0,
+     "wired_pieces": 0,
+     "wires": 55
+    }
+   },
+   "transactions": 1,
+   "went_through": true
+  },
+  {
+   "accepted": 4,
+   "design": "nRF54L15",
+   "erc": {
+    "errors": 1,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      15
+     ],
+     "lib_symbol_issues": [
+      0,
+      41
+     ],
+     "power_pin_not_driven": [
+      1,
+      0
+     ]
+    },
+    "warnings": 56
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 37,
+    "same_name": 37
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 40 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "nRF54L15": {
+     "R1": 2.9,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 25.0,
+     "anchors": 3,
+     "crossings": 0,
+     "group_not_nearest_v3": 10,
+     "group_too_far_v3": 2,
+     "hpwl_sum_mm": 0.0,
+     "labels": 58,
+     "labels_global": 58,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 15,
+     "parts": 20,
+     "parts_in_group_v3": 4,
+     "parts_no_group_v3": 1,
+     "parts_with_group_v3": 16,
+     "power_symbols": 20,
+     "pwr_flags": 1,
+     "signal_nets": 20,
+     "small_parts": 17,
+     "wire_in_pieces_mm": 5.08,
+     "wired_pieces": 2,
+     "wires": 78
+    }
+   },
+   "transactions": 4,
+   "went_through": true
+  },
+  {
+   "accepted": 6,
+   "design": "recovery_usb",
+   "erc": {
+    "errors": 2,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      8
+     ],
+     "lib_symbol_issues": [
+      0,
+      97
+     ],
+     "power_pin_not_driven": [
+      2,
+      0
+     ]
+    },
+    "warnings": 105
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 50,
+    "same_name": 50
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 52 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "recovery_usb": {
+     "R1": 2.763157894736842,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 13.953488372093023,
+     "anchors": 6,
+     "crossings": 0,
+     "group_not_nearest_v3": 29,
+     "group_too_far_v3": 8,
+     "hpwl_sum_mm": 0.0,
+     "labels": 105,
+     "labels_global": 105,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 8,
+     "parts": 49,
+     "parts_in_group_v3": 6,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 43,
+     "power_symbols": 47,
+     "pwr_flags": 1,
+     "signal_nets": 38,
+     "small_parts": 43,
+     "wire_in_pieces_mm": 45.72,
+     "wired_pieces": 18,
+     "wires": 152
+    }
+   },
+   "transactions": 6,
+   "went_through": true
+  },
+  {
+   "accepted": 4,
+   "design": "rp2040",
+   "erc": {
+    "errors": 1,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      34
+     ],
+     "lib_symbol_issues": [
+      0,
+      72
+     ],
+     "pin_not_driven": [
+      1,
+      0
+     ]
+    },
+    "warnings": 106
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 47,
+    "same_name": 47
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 47 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "rp2040": {
+     "R1": 6.6,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 28.571428571428573,
+     "anchors": 4,
+     "crossings": 0,
+     "group_not_nearest_v3": 1,
+     "group_too_far_v3": 14,
+     "hpwl_sum_mm": 0.0,
+     "labels": 66,
+     "labels_global": 66,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 34,
+     "parts": 25,
+     "parts_in_group_v3": 6,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 21,
+     "power_symbols": 45,
+     "pwr_flags": 2,
+     "signal_nets": 10,
+     "small_parts": 21,
+     "wire_in_pieces_mm": 5.08,
+     "wired_pieces": 2,
+     "wires": 111
+    }
+   },
+   "transactions": 4,
+   "went_through": true
+  },
+  {
+   "accepted": 3,
+   "design": "sfp",
+   "erc": {
+    "errors": 1,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      9
+     ],
+     "lib_symbol_issues": [
+      0,
+      67
+     ],
+     "power_pin_not_driven": [
+      1,
+      0
+     ]
+    },
+    "warnings": 76
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 27,
+    "same_name": 27
+   },
+   "proof_pins": {
+    "equal": true,
+    "why": "kicad-cli's netlist of the saved copy against the design: 27 nets equal"
+   },
+   "refusals": [],
+   "run_exit": "0",
+   "sheets": {
+    "sfp": {
+     "R1": 3.6,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 9.375,
+     "anchors": 3,
+     "crossings": 0,
+     "group_not_nearest_v3": 21,
+     "group_too_far_v3": 8,
+     "hpwl_sum_mm": 0.0,
+     "labels": 54,
+     "labels_global": 54,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 9,
+     "parts": 35,
+     "parts_in_group_v3": 3,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 32,
+     "power_symbols": 30,
+     "pwr_flags": 2,
+     "signal_nets": 15,
+     "small_parts": 32,
+     "wire_in_pieces_mm": 17.78,
+     "wired_pieces": 7,
+     "wires": 84
+    }
+   },
+   "transactions": 3,
+   "went_through": true
+  },
+  {
+   "accepted": 3,
+   "design": "sonde xilinx",
+   "erc": {
+    "errors": 1,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      11
+     ],
+     "lib_symbol_issues": [
+      0,
+      24
+     ],
+     "power_pin_not_driven": [
+      1,
+      0
+     ]
+    },
+    "warnings": 35
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 26,
+    "same_name": 13
+   },
+   "proof_pins": {
+    "equal": false,
+    "why": "kicad-cli's netlist of the saved copy against the design: 16 nets only in ours, 13 only in the other; pins only in ours: C1.1, C1.2, C2.1, C2.2, C3.1, C3.2, C4.1, C4.2; e.g. ours C1.1 D1.2 D2.1 R12.1 R13.1 U1.14"
+   },
+   "refusals": [
+    {
+     "codes": [
+      "HIDDEN_POWER_PIN",
+      "UNKNOWN_REF"
+     ],
+     "transaction": 4
+    },
+    {
+     "codes": [
+      "HIDDEN_POWER_PIN",
+      "UNKNOWN_REF"
+     ],
+     "transaction": 5
+    }
+   ],
+   "run_exit": "0",
+   "sheets": {
+    "sonde_xilinx": {
+     "R1": 3.3076923076923075,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 8.333333333333334,
+     "anchors": 3,
+     "crossings": 0,
+     "group_not_nearest_v3": 4,
+     "group_too_far_v3": 7,
+     "hpwl_sum_mm": 0.0,
+     "labels": 43,
+     "labels_global": 43,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 11,
+     "parts": 15,
+     "parts_in_group_v3": 1,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 12,
+     "power_symbols": 8,
+     "pwr_flags": 1,
+     "signal_nets": 13,
+     "small_parts": 12,
+     "wire_in_pieces_mm": 0.0,
+     "wired_pieces": 0,
+     "wires": 51
+    }
+   },
+   "transactions": 5,
+   "went_through": false
+  },
+  {
+   "accepted": 3,
+   "design": "xilinx",
+   "erc": {
+    "errors": 0,
+    "types": {
+     "isolated_pin_label": [
+      0,
+      44
+     ],
+     "lib_symbol_issues": [
+      0,
+      31
+     ]
+    },
+    "warnings": 75
+   },
+   "proof_names": {
+    "differ": [],
+    "named_nets": 61,
+    "same_name": 1
+   },
+   "proof_pins": {
+    "equal": false,
+    "why": "kicad-cli's netlist of the saved copy against the design: 121 nets only in ours, 47 only in the other; pins only in ours: D1.1, D1.2, D2.1, D2.2, R3.1, R3.2, R4.1, R4.2; e.g. ours C1.1 C10.1 C11.1 C2.1 C3.1 C4.1"
+   },
+   "refusals": [
+    {
+     "codes": [
+      "HIDDEN_POWER_PIN",
+      "UNKNOWN_REF"
+     ],
+     "transaction": 4
+    }
+   ],
+   "run_exit": "0",
+   "sheets": {
+    "xilinx": {
+     "R1": 20.666666666666668,
+     "R2": 0.0,
+     "R3": null,
+     "R4_v3": 7.6923076923076925,
+     "anchors": 3,
+     "crossings": 0,
+     "group_not_nearest_v3": 6,
+     "group_too_far_v3": 6,
+     "hpwl_sum_mm": 0.0,
+     "labels": 62,
+     "labels_global": 62,
+     "labels_local": 0,
+     "labels_on_one_pin_nets": 44,
+     "parts": 16,
+     "parts_in_group_v3": 1,
+     "parts_no_group_v3": 0,
+     "parts_with_group_v3": 13,
+     "power_symbols": 14,
+     "pwr_flags": 1,
+     "signal_nets": 3,
+     "small_parts": 13,
+     "wire_in_pieces_mm": 0.0,
+     "wired_pieces": 0,
+     "wires": 76
+    }
+   },
+   "transactions": 4,
+   "went_through": false
+  }
+ ],
+ "engineers": {
+  "Battery-Holder": {
+   "R1": 1.2307692307692308,
+   "R2": 0.19230769230769232,
+   "R3": 1.2392638036809815,
+   "R4_v3": 40.625,
+   "labels": 32,
+   "signal_nets": 26
+  },
+  "CM5_MINIMA_3": {
+   "R1": 1.1666666666666667,
+   "R2": 0.16666666666666666,
+   "R3": 1.7894736842105263,
+   "R4_v3": 16.666666666666668,
+   "labels": 7,
+   "signal_nets": 6
+  },
+  "Debugger": {
+   "R1": 1.3478260869565217,
+   "R2": 0.17391304347826086,
+   "R3": 1.1090487238979119,
+   "R4_v3": 87.5,
+   "labels": 31,
+   "signal_nets": 23
+  },
+  "IO": {
+   "R1": 0.8947368421052632,
+   "R2": 0.15789473684210525,
+   "R3": 1.2884615384615385,
+   "R4_v3": 81.81818181818181,
+   "labels": 17,
+   "signal_nets": 19
+  },
+  "PCIe-M2": {
+   "R1": 1.0,
+   "R2": 0.2857142857142857,
+   "R3": 1.4172413793103449,
+   "R4_v3": 43.75,
+   "labels": 14,
+   "signal_nets": 14
+  },
+  "Solar-Module": {
+   "R1": 1.3333333333333333,
+   "R2": 0.07407407407407407,
+   "R3": 1.2827868852459017,
+   "R4_v3": 39.62264150943396,
+   "labels": 36,
+   "signal_nets": 27
+  },
+  "ampli_ht": {
+   "R1": 0.18181818181818182,
+   "R2": 0.045454545454545456,
+   "R3": 1.138568129330254,
+   "R4_v3": 62.5,
+   "labels": 4,
+   "signal_nets": 22
+  },
+  "channel_strip": {
+   "R1": 0.05,
+   "R2": 0.2,
+   "R3": 1.3112391930835734,
+   "R4_v3": 56.52173913043478,
+   "labels": 1,
+   "signal_nets": 20
+  },
+  "complex_hierarchy": {
+   "R1": 0.25,
+   "R2": 0.0,
+   "R3": 1.2738095238095237,
+   "R4_v3": 100.0,
+   "labels": 1,
+   "signal_nets": 4
+  },
+  "ecc83-pp": {
+   "R1": 0.0,
+   "R2": 0.125,
+   "R3": 1.061611374407583,
+   "R4_v3": 83.33333333333333,
+   "labels": 0,
+   "signal_nets": 8
+  },
+  "interf_u": {
+   "R1": 1.8888888888888888,
+   "R2": 0.3611111111111111,
+   "R3": 1.111617312072893,
+   "R4_v3": 7.142857142857143,
+   "labels": 204,
+   "signal_nets": 108
+  },
+  "level_shifter_x8": {
+   "R1": 1.0,
+   "R2": 0.0,
+   "R3": 1.09375,
+   "R4_v3": 100.0,
+   "labels": 16,
+   "signal_nets": 16
+  },
+  "multichannel_mixer": {
+   "R1": 0.0,
+   "R2": 0.4,
+   "R3": 1.9915254237288136,
+   "R4_v3": 100.0,
+   "labels": 0,
+   "signal_nets": 5
+  },
+  "nPM1300": {
+   "R1": 1.5833333333333333,
+   "R2": 0.0,
+   "R3": 1.0,
+   "R4_v3": 83.33333333333333,
+   "labels": 19,
+   "signal_nets": 12
+  },
+  "nRF54L15": {
+   "R1": 1.8571428571428572,
+   "R2": 0.0,
+   "R3": 1.0510638297872341,
+   "R4_v3": 75.0,
+   "labels": 65,
+   "signal_nets": 35
+  },
+  "recovery_usb": {
+   "R1": 1.0869565217391304,
+   "R2": 0.9130434782608695,
+   "R3": 1.1131736526946108,
+   "R4_v3": 46.51162790697674,
+   "labels": 50,
+   "signal_nets": 46
+  },
+  "rp2040": {
+   "R1": 1.5454545454545454,
+   "R2": 0.13636363636363635,
+   "R3": 1.6428571428571428,
+   "R4_v3": 61.904761904761905,
+   "labels": 68,
+   "signal_nets": 44
+  },
+  "sfp": {
+   "R1": 0.9166666666666666,
+   "R2": 0.4583333333333333,
+   "R3": 1.2901785714285714,
+   "R4_v3": 25.0,
+   "labels": 22,
+   "signal_nets": 24
+  },
+  "sonde xilinx": {
+   "R1": 0.5833333333333334,
+   "R2": 1.0416666666666667,
+   "R3": 1.156498673740053,
+   "R4_v3": 80.0,
+   "labels": 14,
+   "signal_nets": 24
+  },
+  "xilinx": {
+   "R1": 1.9661016949152543,
+   "R2": 0.01694915254237288,
+   "R3": 1.1142857142857143,
+   "R4_v3": 11.764705882352942,
+   "labels": 116,
+   "signal_nets": 59
+  }
+ },
+ "refused_transactions_by_code": {
+  "BAD_REFDES_PREFIX": 2,
+  "BAD_SYMBOL": 1,
+  "DRAWING_OVERLAP": 1,
+  "HIDDEN_POWER_PIN": 5,
+  "UNKNOWN_REF": 8,
+  "UNKNOWN_SHEET": 1
+ }
+}

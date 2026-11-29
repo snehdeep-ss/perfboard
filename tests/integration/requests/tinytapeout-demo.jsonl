@@ -1,0 +1,24 @@
+# perfboard-engine run requests for third_party/kicad/demos/tiny_tapeout/tinytapeout-demo.kicad_pcb (M2-T10).
+# Made once from the board's own parts (unique refdes, not locked). Expected revisions in the comments.
+{"apply": {"intent": "move JP7, turn C21", "ops": [{"op_id": "move-JP7", "rationale": "make room", "place_at": {"item": {"refdes": "JP7"}, "position": {"x_nm": 155900000, "y_nm": 118220000}, "rotation_ddeg": 2700}}, {"op_id": "turn-C21", "rationale": "align pin 1", "rotate": {"item": {"refdes": "C21"}, "rotation_ddeg": 900}}]}}
+# -> revision 1
+{"apply": {"intent": "flip R15, lock C32", "ops": [{"op_id": "flip-R15", "rationale": "bottom side", "flip": {"item": {"refdes": "R15"}}}, {"op_id": "lock-C32", "rationale": "fixed by the enclosure", "lock": {"item": {"refdes": "C32"}, "locked": true}}]}}
+# -> revision 2
+{"apply": {"dry_run": true, "intent": "try turning JP7", "ops": [{"op_id": "try-JP7", "rotate": {"item": {"refdes": "JP7"}, "rotation_ddeg": 450}}]}}
+# dry run: no revision
+{"apply": {"intent": "one bad op: nothing is applied", "ops": [{"op_id": "turn-C21-again", "rotate": {"item": {"refdes": "C21"}, "rotation_ddeg": 900}}, {"op_id": "flip-missing", "flip": {"item": {"refdes": "NO_SUCH_PART"}}}]}}
+# rejected: no revision
+{"apply": {"allow_partial": true, "intent": "partial: the valid op is applied", "ops": [{"op_id": "turn-R15", "rotate": {"item": {"refdes": "R15"}, "rotation_ddeg": -900}}, {"op_id": "flip-missing", "flip": {"item": {"refdes": "NO_SUCH_PART"}}}]}}
+# -> revision 3
+{"apply": {"expect_revision": 99, "intent": "stale: rejected", "ops": [{"op_id": "flip-JP7", "flip": {"item": {"refdes": "JP7"}}}]}}
+{"apply": {"intent": "C32 is locked: rejected", "ops": [{"op_id": "move-C32", "place_at": {"item": {"refdes": "C32"}, "position": {"x_nm": 86700000, "y_nm": 107575000}, "rotation_ddeg": 0}}]}}
+{"undo": {"to_revision": 1, "intent": "back to after the first move"}}
+# -> revision 4
+{"undo": {"to_revision": 3, "intent": "redo"}}
+# -> revision 5
+{"apply": {"intent": "unlock C32, then move it", "ops": [{"op_id": "unlock-C32", "lock": {"item": {"refdes": "C32"}, "locked": false}}, {"op_id": "move-C32", "place_at": {"item": {"refdes": "C32"}, "position": {"x_nm": 86700000, "y_nm": 107575000}, "rotation_ddeg": 0}}]}}
+# -> revision 6
+{"apply": {"intent": "move J15, a part with Edge.Cuts lines (B60)", "ops": [{"op_id": "move-J15", "rationale": "the USB connector moves 0.5 mm with its board cut-out", "place_at": {"item": {"refdes": "J15"}, "position": {"x_nm": 85250000, "y_nm": 55500000}, "rotation_ddeg": 1800}}]}}
+# -> revision 7 (KiCad rebuilds the board outline in the commit, since 2e4a4a68)
+{"fingerprint": {}}
+{"journal": {}}

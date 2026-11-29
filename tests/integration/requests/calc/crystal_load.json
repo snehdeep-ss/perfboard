@@ -1,0 +1,17 @@
+{
+  "about": "crystal_load's worked examples (SK-T7): each a Calculate request and the numbers its source prints, each within half its last printed digit. docs/research/calc-sources/README.md has the pages and quotes.",
+  "examples": [
+    {
+      "example": "ST AN2867 Rev 25 §3.3, p. 13: CL 15 pF, Cs 5 pF give CL1 = CL2 = 20 pF",
+      "request": {
+        "crystal_load": {
+          "load_capacitance_pf": {"value": 15, "source": {"kind": "app_note", "title": "STMicroelectronics AN2867 Rev 25", "locator": "§3.3, p. 13"}},
+          "stray_capacitance_pf": {"value": 5, "source": {"kind": "app_note", "title": "STMicroelectronics AN2867 Rev 25", "locator": "§3.3, p. 13"}}
+        }
+      },
+      "printed": [
+        {"at": "/crystal_load/each_capacitor_pf", "value": 20, "within": 0.5}
+      ]
+    }
+  ]
+}

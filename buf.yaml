@@ -1,0 +1,11 @@
+# buf (proto linter) settings. Run through scripts/lint.sh (pinned buf: scripts/get-buf.sh, M3-Q10).
+# The full STANDARD rule set, nothing switched off (the API was renamed to it in M3-T13).
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - FILE   # checked before every push against what the remote has (.githooks/pre-push, B24)

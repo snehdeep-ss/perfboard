@@ -1,0 +1,19 @@
+# perfboard-engine run requests for third_party/kicad/demos/openair-max/One-Air-Max.kicad_pcb (M5-T10): a refill on
+# request. A full DRC first, then C13 turned (the pours stale since revision 1), every pour refilled alone (revision
+# 2: fresh, and no check: a refill moves no part), the refill undone (revision 3: stale since 1 again), redone
+# (revision 4: fresh at 2), then NTC1 turned with a refill in the same call (revision 5 the turn, 6 the refill: fresh
+# at 6), and that undone back to revision 4 (revision 7: fresh at 2). scripts/smoke.sh's step 4c checks every age.
+{"drc": {}}
+{"apply": {"intent": "turn C13", "checks": {"scoped_drc": true}, "ops": [{"op_id": "turn-C13", "rotate": {"item": {"refdes": "C13"}, "rotation_ddeg": 900}}]}}
+# -> revision 1
+{"apply": {"intent": "refill every pour", "checks": {"scoped_drc": true, "refill_zones": true}, "ops": []}}
+# -> revision 2
+{"undo": {"to_revision": 1, "intent": "take the refill back", "checks": {"scoped_drc": true}}}
+# -> revision 3
+{"undo": {"to_revision": 2, "intent": "refill again (redo)"}}
+# -> revision 4
+{"apply": {"intent": "turn NTC1, then refill", "checks": {"refill_zones": true}, "ops": [{"op_id": "turn-NTC1", "rotate": {"item": {"refdes": "NTC1"}, "rotation_ddeg": 900}}]}}
+# -> revisions 5 (the turn) and 6 (the refill)
+{"undo": {"to_revision": 4, "intent": "back to the first refill"}}
+# -> revision 7
+{"journal": {}}

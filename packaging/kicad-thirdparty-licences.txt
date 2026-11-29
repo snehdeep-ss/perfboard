@@ -1,0 +1,35 @@
+# What the image needs beyond the licence files packaging/kicad-licences.sh finds by name in KiCad's thirdparty/:
+# - a bundled library (thirdparty/<library>/) with no licence file of its own, or whose files point to a text that
+#   KiCad's copy leaves out;
+# - code from others inside KiCad's own folders (common/, libs/, include/, pcbnew/, eeschema/), whose notice is in a
+#   source file only: such a line's name starts with "kicad:".
+# The image's thirdparty/INDEX.md shows this list. The script stops when a library has no licence file and no line
+# here, or when a line names a library KiCad does not have. KiCad's LICENSE.README names each library's licence. It
+# also names "other_math" (GPL-2.0-or-later), which is not in KiCad's source at our pin, so it has no line here.
+#
+# One line each, five fields split by "|":
+#   name | licence | texts | notices | where the licence is stated
+#   name:    a folder name in thirdparty/, or "kicad:" and a short name for code inside KiCad's own folders
+#   texts:   the licence texts that cover it, paths under /opt/perfboard/licenses/kicad/ (space between; "-": none)
+#   notices: lines copied from one of its own files, as FILE#FIRST-LAST#WORD (FILE inside thirdparty/<library>/, or
+#            from KiCad's top folder for a "kicad:" line; the copied lines must hold WORD, so a moved notice stops
+#            the build); space between; "-": none
+3dxware_sdk|GPL-3.0-or-later|LICENSE.GPLv3|inc/V3DCMD.h#4-4#3Dconnexion inc/navlib/navlib.h#6-6#3Dconnexion inc/SpaceMouse/CCategory.hpp#6-6#3Dconnexion inc/navlib/navlib_operators.h#44-45#Copyright|KiCad's LICENSE.README and the GPL notice at the top of its files (navlib_operators.h also credits a function taken from a web page)
+eigen|MPL-2.0, with some BSD, MINPACK and LGPL-2.1 code|thirdparty/libwmf/COPYING|-|its COPYING.README, which names COPYING.BSD, COPYING.MINPACK, COPYING.MPL2 and a COPYING.LGPL that KiCad's copy leaves out; libwmf's COPYING is the same LGPL 2.1 text
+glad|MIT by KiCad's LICENSE.README; its own files say (WTFPL OR CC0-1.0) AND Apache-2.0, with two Khronos notices|LICENSE.MIT LICENSE.CC0 LICENSE.APACHE-2.0|include/KHR/khrplatform.h#4-25#Copyright include/EGL/eglplatform.h#4-7#Copyright|KiCad's LICENSE.README and the first lines of its files
+lemon|public domain|-|README.md#1-11#public|its README.md
+planegcs|LGPL-2.1-or-later: its file headers say the GNU Library General Public License version 2 or later, their SPDX lines LGPL-2.1-or-later; the 2.1 text covers both|thirdparty/libwmf/COPYING|-|its README.kicad.md and the headers of its files; libwmf's COPYING is the LGPL 2.1 text
+vma|MIT|LICENSE.MIT|vk_mem_alloc.h#1-21#Copyright|the notice at the top of its one file
+kicad:earcut|ISC (earcut, by Mapbox), in KiCad's polygon triangulation|LICENSE.ISC|libs/kimath/include/geometry/polygon_triangulation.h#23-38#ISC libs/kimath/include/geometry/vertex_set.h#23-38#ISC|the notice in both files
+kicad:float-compare|Apache-2.0, for the equals() method adapted from a published one|LICENSE.APACHE-2.0|libs/kimath/include/math/util.h#9-13#Apache|the notice in libs/kimath/include/math/util.h
+kicad:bezier|BSD-2-Clause (draw2d), MIT (BezierKit), Apache-2.0 or MIT (spline-research): portions of KiCad's Bezier code|LICENSE.MIT LICENSE.APACHE-2.0|libs/kimath/src/bezier_curves.cpp#25-73#Redistribution|the notices in libs/kimath/src/bezier_curves.cpp (the BSD-2-Clause text is in the copied lines)
+kicad:ystripes|MIT (the TG library, which inspired KiCad's Y-stripe index)|LICENSE.MIT|libs/kimath/include/geometry/poly_ystripes_index.h#37-38#MIT|the note in libs/kimath/include/geometry/poly_ystripes_index.h
+kicad:smaa|MIT (SMAA; its own notice says the notice need not be in binary copies)|LICENSE.MIT|common/gal/opengl/SmaaAreaTex.h#2-26#Permission|the notice in SmaaAreaTex.h, SmaaSearchTex.h and smaa_base.glsl
+kicad:newstroke-cjk|MIT (the code that added the CJK glyphs) and SIL Open Font License 1.1 (Source Han Sans, by Adobe, the glyphs' source)|LICENSE.MIT|common/newstroke_font.cpp#23-141#OFL|the notices in common/newstroke_font.cpp (the full OFL text is in the copied lines)
+kicad:wayland|MIT (code made by wayland-scanner from a Wayland protocol file)|LICENSE.MIT|libs/kiplatform/port/wxgtk/wayland-pointer-constraints-unstable-v1.c#4-24#Permission|the notice in the .c and .h files
+kicad:rtti-dump|Apache-2.0 (The Android Open Source Project)|LICENSE.APACHE-2.0|include/rtti_dump.h#2-14#Apache|the notice in include/rtti_dump.h
+kicad:llvm-char-traits|Apache-2.0 WITH LLVM-exception (the LLVM Project)|LICENSE.APACHE-2.0|include/json_common.h#28-32#LLVM|the notice in include/json_common.h (the LLVM exception's text is not in KiCad's tree: BACKLOG B959)
+kicad:kibis|BSD-3-Clause (KiCad's IBIS code)|LICENSE.3-CLAUSE-BSD|eeschema/sim/kibis/kibis.cpp#4-29#Redistribution|KiCad's LICENSE.README and the notice in eeschema/sim/kibis/*
+kicad:u3d|Apache-2.0 (Ecma International's original Java source)|LICENSE.APACHE-2.0|pcbnew/exporters/u3d/constants.h#4-16#Apache|the notice in pcbnew/exporters/u3d/*
+kicad:occt-assembly-graph|LGPL-2.1 with the OCCT exception (OPEN CASCADE SAS)|thirdparty/libwmf/COPYING|pcbnew/exporters/step/KI_XCAFDoc_AssemblyGraph.cxx#2-13#Lesser|the notice in KI_XCAFDoc_AssemblyGraph.cxx and .hxx (the OCCT exception's text is not in KiCad's tree: BACKLOG B959)
+kicad:mathplot|the wxWindows licence (wxMathPlot)|-|include/widgets/mathplot.h#47-48#wxWindow|the note in include/widgets/mathplot.h (the licence's text is not in KiCad's tree: BACKLOG B959)

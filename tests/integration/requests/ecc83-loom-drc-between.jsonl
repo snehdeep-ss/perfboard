@@ -1,0 +1,9 @@
+# Requests for third_party/kicad/demos/ecc83/ecc83-pp.kicad_pcb (M5-T6, B447): a DRC between edits on a board whose
+# parts are all compared with their project's library. KiCad's library check clones each library footprint on the
+# thread that runs the DRC, which draws new IDs there; the steps after it make new items (Loom's route), take them
+# back and make them again. SessionDrcReplayTest runs these with and without a DRC after each step: the journals
+# and the fingerprints must be the same. Revision 1: C1 moved; 2: Loom's route; 3: undo to 1; 4: redo to 2.
+{"apply": {"intent": "move C1", "ops": [{"op_id": "move-C1", "place_at": {"item": {"refdes": "C1"}, "position": {"x_nm": 142605000, "y_nm": 100195000}, "rotation_ddeg": 1800}}]}}
+{"route": {"intent": "route every connection with Loom", "expect_revision": 1, "router": "loom", "clear_existing": true, "time_budget_ms": 600000}}
+{"undo": {"to_revision": 1, "intent": "take the route back"}}
+{"undo": {"to_revision": 2, "intent": "the route again, from the journal"}}

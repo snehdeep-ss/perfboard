@@ -1,0 +1,20 @@
+# perfboard-engine run requests for third_party/kicad/demos/multichannel/multichannel_mixer.kicad_pcb (M7-T5): Loom,
+# our router, on the board as the engineer placed it, its tracks cleared. Revision 1: Loom's route; revision 2: undo
+# it; revision 3: redo it; revision 4: undo to the loaded board; revision 5: Loom on F.Cu only (allowed_layers [0]:
+# every track on F.Cu, no via); revision 6: Loom with keep (M7b-T11) on both layers, which keeps the F.Cu route
+# and draws what it left; it names no router, so it shows the default is Loom (M7b-T16). The fingerprints
+# around them must match: after the undo the loaded one, after the redo the routed one (smoke runs it twice with
+# `run` and compares the journals byte for byte, then replays it).
+{"fingerprint": {}}
+{"route": {"intent": "route every connection with Loom", "expect_revision": 0, "router": "loom", "clear_existing": true, "time_budget_ms": 600000}}
+{"fingerprint": {}}
+{"undo": {"to_revision": 0, "intent": "take the route back"}}
+{"fingerprint": {}}
+{"undo": {"to_revision": 1, "intent": "route again from the journal"}}
+{"fingerprint": {}}
+{"undo": {"to_revision": 0, "intent": "back to the board as loaded"}}
+{"route": {"intent": "Loom on F.Cu only", "expect_revision": 4, "router": "loom", "clear_existing": true, "allowed_layers": [0], "time_budget_ms": 600000}}
+{"fingerprint": {}}
+{"route": {"intent": "Loom keeps the F.Cu route and draws what it left", "expect_revision": 5, "time_budget_ms": 600000}}
+{"fingerprint": {}}
+{"journal": {}}

@@ -1,0 +1,15 @@
+# Break: the place view off (M5-T8a): a moved keepout part, or any part on a board whose rules find things by place, judges only its own items
+# Catch: judged custom-rules RoyalBlue54L-Feather
+diff --git a/src/perfboard/kicad/ScopedDrcView.cpp b/src/perfboard/kicad/ScopedDrcView.cpp
+index 73508bb..626bcf9 100644
+--- a/src/perfboard/kicad/ScopedDrcView.cpp
++++ b/src/perfboard/kicad/ScopedDrcView.cpp
+@@ -133,7 +133,7 @@ EditPlaces MakeEditPlaces(BOARD& board, const std::vector<FOOTPRINT*>& moved, co
+                               static_cast<int>(part.min.y.GetValue()));
+         const VECTOR2I end(static_cast<int>(part.max.x.GetValue()), static_cast<int>(part.max.y.GetValue()));
+         places.before.emplace_back(origin, end - origin);
+-        if (special.IsPlacePart(footprint)) {
++        if (special.IsPlacePart(footprint) && edit.movedParts.empty()) { // M5-T11 break: never
+             place.push_back(places.now.back());
+             place.push_back(places.before.back());
+         }

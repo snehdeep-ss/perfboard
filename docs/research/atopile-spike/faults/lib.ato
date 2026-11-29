@@ -1,0 +1,20 @@
+import ElectricPower
+import ElectricLogic
+import I2C
+from "parts/R0402/R0402.ato" import R0402
+
+module Chip3V3:
+    """A 3.3 V chip: its supply must be 3.0 V to 3.6 V. It talks I2C and has an open-drain interrupt."""
+    power = new ElectricPower
+    assert power.voltage within 3.0V to 3.6V
+    i2c = new I2C
+    i2c.scl.reference ~ power
+    i2c.sda.reference ~ power
+    int_n = new ElectricLogic
+    int_n.reference ~ power
+
+module Host3V3:
+    power = new ElectricPower
+    i2c = new I2C
+    i2c.scl.reference ~ power
+    i2c.sda.reference ~ power

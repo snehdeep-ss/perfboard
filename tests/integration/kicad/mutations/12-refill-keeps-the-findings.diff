@@ -1,0 +1,14 @@
+# Break: a refill keeps the findings an edit's check compares with (B614)
+# Catch: judged ecc83-pp One-Air-Max
+diff --git a/src/perfboard/kernel/Session.cpp b/src/perfboard/kernel/Session.cpp
+index 728efea..06b7a4f 100644
+--- a/src/perfboard/kernel/Session.cpp
++++ b/src/perfboard/kernel/Session.cpp
+@@ -426,7 +426,6 @@ void Session::CommitRefill(const Transaction& transaction, const bool isAlone,
+                           .filledAtRevision = result.newRevision,
+                           .staleSince = std::nullopt});
+     result.pours = m_pourAges.back();
+-    m_findings.Forget(); // B614: the fills decide which pads are joined, and what the pours' findings are
+     if (transaction.checks.scopedDrc && isAlone) {
+         result.whyNotChecked = "a refill moves no part, and a scoped DRC never looks at copper pours; run a "
+                                "full DRC to see the pours' findings";

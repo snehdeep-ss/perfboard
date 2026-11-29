@@ -1,0 +1,46 @@
+{
+  "nets": [
+    {
+      "net": "/Solar_module/SW1",
+      "current_ma": {
+        "value": 3300,
+        "source": {
+          "kind": "datasheet",
+          "title": "TI BQ25672 (SLUSEB9B, December 2020, revised July 2023)",
+          "locator": "§1 Features, p. 1; §9.2.2.1 Inductor Selection, p. 128",
+          "quote": "p. 1: \"input current dynamic power management (IINDPM) up to 3.3 A\", \"3-A charging current\"; p. 128: \"the inductor current is equal to either the charging current or the input current\". Our reading: 3.3 A, the chip's input current ceiling, used as a stand-in. In buck mode the inductor carries the charge current plus the system load, which can be more (B795). The board's own settings are not known."
+        }
+      },
+      "temperature_rise_c": {
+        "value": 20,
+        "source": {
+          "kind": "user",
+          "title": "perfboard M5-T17's choice (not a datasheet's)",
+          "locator": "the M5 plan, exit check 23's rise",
+          "quote": "20 °C above the board around the track; the BQ25672 datasheet gives no rise for its switch node traces (p. 133 says only \"wide enough to carry the inductor current\")"
+        }
+      }
+    },
+    {
+      "net": "/Solar_module/SW2",
+      "current_ma": {
+        "value": 3300,
+        "source": {
+          "kind": "datasheet",
+          "title": "TI BQ25672 (SLUSEB9B, December 2020, revised July 2023)",
+          "locator": "§1 Features, p. 1; §9.2.2.1 Inductor Selection, p. 128",
+          "quote": "p. 1: \"input current dynamic power management (IINDPM) up to 3.3 A\", \"3-A charging current\"; p. 128: \"the inductor current is equal to either the charging current or the input current\". Our reading: 3.3 A, the chip's input current ceiling, used as a stand-in. In buck mode the inductor carries the charge current plus the system load, which can be more (B795). The board's own settings are not known."
+        }
+      },
+      "temperature_rise_c": {
+        "value": 20,
+        "source": {
+          "kind": "user",
+          "title": "perfboard M5-T17's choice (not a datasheet's)",
+          "locator": "the M5 plan, exit check 23's rise",
+          "quote": "20 °C above the board around the track; the BQ25672 datasheet gives no rise for its switch node traces (p. 133 says only \"wide enough to carry the inductor current\")"
+        }
+      }
+    }
+  ]
+}

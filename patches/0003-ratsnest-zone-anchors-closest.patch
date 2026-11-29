@@ -1,0 +1,99 @@
+perfboard patch 0003: a ratsnest line between two zone pieces takes the closest anchors, the same in every process.
+
+What:  RN_NET::OptimizeRNEdges moves the ends of a zone-to-zone ratsnest line onto the zone pieces' outlines.
+       It tests up to 3 candidate pairs of pieces (nearest first, by the centres of their bounding boxes),
+       but every successful test overwrites the line's ends, so the LAST pair tested wins, not the closest.
+       And the pairs come from CN_ITEM::ConnectedItems(), which CN_ITEM::Connect keeps sorted by memory
+       address, so which pair comes last (among ties) can change from one process to the next.
+       This patch tests every pair at least as close as the 3rd one (ties at the limit included), keeps the
+       closest anchors, and breaks ties by position, then by the zone layers (zone UUID, layer, outline
+       index), never by memory address.
+Why:   BACKLOG B102. RoyalBlue54L-Feather (263 teardrop zones), after turning U1: the ratsnest length was
+       176.93 mm in every fresh `perfboard-engine run` (29 of 29) but 178.24 mm in 6 of 12 sessions of one
+       long-lived `serve`, and in 2 of 14 fresh runs with glibc's allocator tuned (one arena, no tcache).
+       Only one line differs: two teardrops on Net-(J6-Pin_2), 0 mm apart or 1.31 mm. The engine reports
+       the ratsnest length after every edit, so it must be the same in every process.
+Upstream: yes, a bug fix: the loop looks meant to keep the best of the 3 pairs, as the same pattern in
+       SHAPE_LINE_CHAIN::ClosestSegmentsFast keeps the closest; the report is in
+       docs/upstream/kicad-ratsnest-zone-anchors.md. It only changes where a zone-to-zone line's ends sit
+       (never which items are connected), and only toward shorter lines.
+diff --git a/pcbnew/ratsnest/ratsnest_data.cpp b/pcbnew/ratsnest/ratsnest_data.cpp
+index 4f4ce08e..5c5016ad 100644
+--- a/pcbnew/ratsnest/ratsnest_data.cpp
++++ b/pcbnew/ratsnest/ratsnest_data.cpp
+@@ -38,6 +38,7 @@ using namespace std::placeholders;
+ #include <cassert>
+ #include <limits>
+ #include <list>
++#include <optional>
+ #include <span>
+ #include <tuple>
+ 
+@@ -463,9 +464,34 @@ void RN_NET::OptimizeRNEdges()
+ 
+         const int c_polyPairsLimit = 3;
+ 
+-        for( size_t i = 0; i < pairsToTest.size() && i < c_polyPairsLimit; i++ )
++        // Test every pair at least as close as the c_polyPairsLimit-th one, so that ties at the limit
++        // don't depend on the order of the connected items (which is by memory address), and keep the
++        // closest anchors found.  Ties are broken by position, then by the zone layers themselves, so
++        // the result is the same in every process.
++        const int64_t limitDistSq = pairsToTest.size() > c_polyPairsLimit
++                                            ? pairsToTest[c_polyPairsLimit - 1].dist_sq
++                                            : std::numeric_limits<int64_t>::max();
++
++        auto zoneKey =
++                []( const CN_ZONE_LAYER* aZoneLayer )
++                {
++                    return std::make_tuple( aZoneLayer->Parent()->m_Uuid, aZoneLayer->GetLayer(),
++                                            aZoneLayer->SubpolyIndex() );
++                };
++
++        using BEST_KEY = std::tuple<int64_t, int, int, int, int,
++                                    decltype( zoneKey( nullptr ) ), decltype( zoneKey( nullptr ) )>;
++
++        std::optional<BEST_KEY> bestKey;
++        VECTOR2I                bestPtA;
++        VECTOR2I                bestPtB;
++        CN_ZONE_LAYER*          bestZoneLayerA = nullptr;
++        CN_ZONE_LAYER*          bestZoneLayerB = nullptr;
++
++        for( const DIST_PAIR& pair : pairsToTest )
+         {
+-            const DIST_PAIR& pair = pairsToTest[i];
++            if( pair.dist_sq > limitDistSq )
++                break;
+ 
+             CN_ZONE_LAYER* zoneLayerA = static_cast<CN_ZONE_LAYER*>( connectedItemsA[pair.idA] );
+             CN_ZONE_LAYER* zoneLayerB = static_cast<CN_ZONE_LAYER*>( connectedItemsB[pair.idB] );
+@@ -479,12 +505,27 @@ void RN_NET::OptimizeRNEdges()
+             VECTOR2I ptA;
+             VECTOR2I ptB;
+ 
+-            if( shapeA.ClosestSegmentsFast( shapeB, ptA, ptB ) )
++            if( !shapeA.ClosestSegmentsFast( shapeB, ptA, ptB ) )
++                continue;
++
++            BEST_KEY key( ( VECTOR2L( ptB ) - VECTOR2L( ptA ) ).SquaredEuclideanNorm(), ptA.x, ptA.y,
++                          ptB.x, ptB.y, zoneKey( zoneLayerA ), zoneKey( zoneLayerB ) );
++
++            if( !bestKey || key < *bestKey )
+             {
+-                setOptimizedATo( std::make_shared<CN_ANCHOR>( ptA, zoneLayerA ) );
+-                setOptimizedBTo( std::make_shared<CN_ANCHOR>( ptB, zoneLayerB ) );
++                bestKey = key;
++                bestPtA = ptA;
++                bestPtB = ptB;
++                bestZoneLayerA = zoneLayerA;
++                bestZoneLayerB = zoneLayerB;
+             }
+         }
++
++        if( bestKey )
++        {
++            setOptimizedATo( std::make_shared<CN_ANCHOR>( bestPtA, bestZoneLayerA ) );
++            setOptimizedBTo( std::make_shared<CN_ANCHOR>( bestPtB, bestZoneLayerB ) );
++        }
+     };
+ 
+     for( CN_EDGE& edge : m_rnEdges )

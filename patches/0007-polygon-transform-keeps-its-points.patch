@@ -1,0 +1,32 @@
+perfboard patch 0007: moving a polygon keeps all its points
+
+What:  transformPolyVertices (added with "Preserve shared board and footprint geometry", 925ee38e) rebuilds each chain
+       point by point and closes it afterwards, and SHAPE_LINE_CHAIN::SetClosed merges a last point that repeats the
+       first. So a custom pad's polygon the file writes with a repeated closing point, as footprints from easyeda2kicad
+       do, loses that point the first time its footprint is flipped. The shape stays the same. This patch closes the
+       new chain before adding the points, as the file parser does, so nothing is merged.
+Why:   An exact undo. After a flip and its undo the board's text must equal the loaded board's, or the fingerprint and
+       every journal after it no longer match (BoardEditorTest.EveryFootprintChangedAndRestoredGivesTheLoadedBoard on
+       One-Air-Max, U6's pads).
+Upstream: yes, a small fix: a transform shouldn't change a polygon's points.
+--- a/pcbnew/pcb_shape.cpp
++++ b/pcbnew/pcb_shape.cpp
+@@ -76,6 +76,10 @@
+     {
+         SHAPE_LINE_CHAIN mapped;
+ 
++        // Closed first, as the file parser does: closing it after the points would merge away a
++        // last point that repeats the first.
++        mapped.SetClosed( aChain.IsClosed() );
++
+         for( int i = 0; i < aChain.PointCount(); i++ )
+         {
+             int arcIndex = aChain.ArcIndex( i );
+@@ -99,7 +103,6 @@
+                 i++;
+         }
+ 
+-        mapped.SetClosed( aChain.IsClosed() );
+         aChain = mapped;
+     };
+ 

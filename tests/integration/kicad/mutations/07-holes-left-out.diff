@@ -1,0 +1,17 @@
+# Break: holes left out: the hole-to-hole provider no longer runs, though its types are still listed as checked
+# Catch: judged ecc83-pp multichannel_mixer-unrouted
+diff --git a/src/perfboard/kicad/ScopedDrc.cpp b/src/perfboard/kicad/ScopedDrc.cpp
+index 5b11f43..f98389a 100644
+--- a/src/perfboard/kicad/ScopedDrc.cpp
++++ b/src/perfboard/kicad/ScopedDrc.cpp
+@@ -74,8 +74,8 @@ double MsSince(const Clock::time_point start)
+ // `hole_clearance`, which the answer lists as checked, so leaving it out missed them in silence on a board
+ // with physical rules. It pairs items within the largest physical clearance (part of the board's reach) and
+ // checks a shape on copper against itself; its Edge.Cuts items are board edges, in every narrowed list.
+-constexpr std::array<std::string_view, 6> k_needsNear = {
+-    "clearance",      "courtyard_clearance", "hole_to_hole_clearance",
++constexpr std::array<std::string_view, 5> k_needsNear = {
++    "clearance",      "courtyard_clearance",
+     "silk_clearance", "solder_mask_issues",  "physical_clearance"};
+ constexpr std::array<std::string_view, 10> k_needsPartOnly = {
+     "disallow",        "edge_clearance", "footprint checks", "hole_size", "miscellaneous",

@@ -1,0 +1,17 @@
+# Break: an edit's new finding is reported but never kept, so the next check can't resolve it (M5-T9)
+# Catch: judged ecc83-pp
+diff --git a/src/perfboard/kernel/FindingSet.cpp b/src/perfboard/kernel/FindingSet.cpp
+index 5db10c8..238e688 100644
+--- a/src/perfboard/kernel/FindingSet.cpp
++++ b/src/perfboard/kernel/FindingSet.cpp
+@@ -294,7 +294,9 @@ void FindingSet::PutIn(const std::map<Key, std::vector<Kept>>& before,
+             } else if (!IsSameFinding(old[was].finding, group[i])) {
+                 out.changed.push_back(group[i]);
+             }
+-            kept.push_back({.finding = group[i], .isStale = false});
++            if (was != old.size()) { // M5-T11 break: a new finding never kept
++                kept.push_back({.finding = group[i], .isStale = false});
++            }
+         }
+         std::ranges::sort(kept, IsKeptBefore<Kept>); // in pairing order again
+     }

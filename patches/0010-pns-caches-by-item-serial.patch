@@ -1,0 +1,104 @@
+perfboard patch 0010: PNS's clearance and hull caches find an item by its serial number, not its memory address.
+
+What:  The router's rule resolver (pcbnew/router/pns_kicad_iface.cpp) keeps two caches:
+       - the clearance between two items;
+       - an item's hull (its outline grown by a clearance).
+       Both found an item by its memory address. They now use the item's serial number (patch 0009), which no
+       other item ever gets. Entries are made and cleared at the same times as before. What changes: a look-up
+       for a new item at a freed item's address no longer finds the freed item's entry. It is worked out
+       afresh, so it may cost a little time, and dead items' entries stay until the caches are emptied at the
+       next route's start (ROUTER::StartRouting), as before.
+Why:   M7-T12s (BACKLOG B333): the same board sometimes gave a second route. It came in 5 of 200 quiet runs with
+       memory reuse shuffled (an LD_PRELOAD shim), and rarely on a busy machine. Every router call was recorded
+       in memory and compared between a usual run and an odd one. All 9 odd runs caught parted after the same
+       moves on the same copper: 7 at our clearance check, 2 at a via that failed to fix.
+       - Measured on multichannel: for one pair of tracks the cache gave 0.2495 mm where a fresh look-up gives
+         0.1995 mm (the board's one net class). The track was 0.200 mm away, so a legal route was refused.
+       - Read from the code: a line's own via (the via on the end of a route being placed) has the line as its
+         owner (LINE::AppendVia, LINE::copyVia). The rule resolver treats any item with an owner as a board
+         item and keeps its clearances in the long-lived cache, keyed by address. When the line frees that via
+         (LINE::dropVia), nothing clears those entries, and a track made later at the same address reads them.
+         0.2495 mm matches the board's 0.25 mm hole clearance: most likely that via's hole.
+       - Why it varies: which address a new item gets depends on how memory is reused, which changes from run
+         to run.
+       - After the patch: 0 of 200 quiet shuffled runs gave another route; 0 of 120 busy runs at KiCad's default threads (60 per seed), and 0 of 60 of seed 1 with one thread (before: 3 of 62). Not shown: that the 2 via
+         failures had this cause (no cached and fresh pair was recorded there).
+Upstream: yes, a bug fix: a cache must never hand a new item the answer of an item that was freed.
+diff --git a/pcbnew/router/pns_kicad_iface.cpp b/pcbnew/router/pns_kicad_iface.cpp
+--- a/pcbnew/router/pns_kicad_iface.cpp
++++ b/pcbnew/router/pns_kicad_iface.cpp
+@@ -92,17 +92,19 @@ typedef VECTOR2I::extended_type ecoord;
+ // Keep this odd so that it can never match a "real" pointer
+ #define ENTERED_GROUP_MAGIC_NUMBER ( (BOARD*)777 )
+ 
++// Keyed by ITEM::Serial(), not by address: an item freed without ClearCacheForItems() (a line's own
++// via) must never hand its entries to a new item made at the same address.
+ struct CLEARANCE_CACHE_KEY
+ {
+-    const PNS::ITEM*  A;
+-    const PNS::ITEM*  B;
+-    bool              Flag;
++    uint64_t A;
++    uint64_t B;
++    bool     Flag;
+ 
+     CLEARANCE_CACHE_KEY( const PNS::ITEM* aA, const PNS::ITEM* aB, bool aFlag ) :
+-            A( aA < aB ? aA : aB ),
+-            B( aA < aB ? aB : aA ),
++            A( std::min( aA->Serial(), aB->Serial() ) ),
++            B( std::max( aA->Serial(), aB->Serial() ) ),
+             Flag( aFlag )
+     {
+     }
+ 
+     bool operator==( const CLEARANCE_CACHE_KEY& other ) const
+@@ -121,8 +123,8 @@ namespace std
+             size_t retval = 0xBADC0FFEE0DDF00D;
+ 
+             hash_combine( retval,
+-                          hash<const void*>()( k.A ),
+-                          hash<const void*>()( k.B ),
++                          hash<uint64_t>()( k.A ),
++                          hash<uint64_t>()( k.B ),
+                           hash<int>()( k.Flag ) );
+             return retval;
+         }
+@@ -253,7 +255,7 @@ namespace std
+ 
+ struct HULL_CACHE_KEY
+ {
+-    const PNS::ITEM* item;
++    uint64_t         item; // ITEM::Serial()
+     int              clearance;
+     int              walkaroundThickness;
+     int              layer;
+@@ -277,7 +279,7 @@ namespace std
+             size_t retval = 0xBADC0FFEE0DDF00D;
+ 
+             hash_combine( retval,
+-                          hash<const void*>()( k.item ),
++                          hash<uint64_t>()( k.item ),
+                           hash<int>()( k.clearance ),
+                           hash<int>()( k.walkaroundThickness ),
+                           hash<int>()( k.layer ) );
+@@ -843,7 +845,10 @@ void PNS_PCBNEW_RULE_RESOLVER::ClearCacheForItems( std::vector<const PNS::ITEM*>& aItems )
+     if( aItems.empty() )
+         return;
+ 
+-    std::unordered_set<const PNS::ITEM*> dirtyItems( aItems.begin(), aItems.end() );
++    std::unordered_set<uint64_t> dirtyItems;
++
++    for( const PNS::ITEM* item : aItems )
++        dirtyItems.insert( item->Serial() );
+ 
+     std::erase_if( m_clearanceCache,
+                    [&dirtyItems]( const auto& entry )
+@@ -879,7 +884,7 @@ const SHAPE_LINE_CHAIN& PNS_PCBNEW_RULE_RESOLVER::HullCache( const PNS::ITEM* aItem,
+                                                              int aWalkaroundThickness,
+                                                              int aLayer )
+ {
+-    HULL_CACHE_KEY key = { aItem, aClearance, aWalkaroundThickness, aLayer };
++    HULL_CACHE_KEY key = { aItem->Serial(), aClearance, aWalkaroundThickness, aLayer };
+ 
+     auto it = m_hullCache.find( key );
+ 

@@ -1,0 +1,387 @@
+perfboard patch 0009: KiCad's push-and-shove router gives the same route in every run.
+
+What:  PNS (pcbnew/router) chose between equal candidates by memory address in several places, and addresses
+       change from run to run (the heap's layout also follows thread timing, so turning off address
+       randomisation doesn't help). Every PNS item now gets a serial number when it is made (ITEM_SERIAL: a
+       copy gets a new one, an assignment keeps the target's), and these places use it instead of the address:
+       - OBSTACLE's order, so the obstacle sets: which of two equally near obstacles is "nearest", which
+         collision CheckColliding reports first, and the order a walk-around cluster is built in. An obstacle
+         keeps its head's and item's numbers from when it was found, since a head can be a short-lived copy.
+       - NODE::NearestObstacle uses one head item for every segment of the line. In practice it already did
+         (the loop's local copy sat at one address), so an item touching several segments is listed once.
+       - NODE::Commit and NODE::GetUpdatedItems take the removed and new items in that order (both come out
+         of sets hashed by address), so the spatial index, and every later search in it, is the same.
+       - INDEX::BuildSpatialIndex bulk-loads in that order (the bulk load's sort isn't stable, so where it puts
+         equal keys follows the input order).
+       - NODE::FixupVirtualVias makes its virtual vias in a fixed order (position, layer, size, net) instead
+         of the joint table's, which is hashed by the net's address.
+       - NODE::RemoveByMarker, PLACEMENT_ALGO::simplifyNewLine and removeLoops remove items in that order.
+       - TOPOLOGY::NearestUnconnectedItem (the end "attempt finish" heads for) breaks a distance tie by it.
+Why:   M7-T2 (BACKLOG B296): perfboard's router (Loom) draws with PNS, with no screen. The same board gave
+       different routes from run to run: One-Air-Max 2 routes in 4 runs in walk-around mode, our multichannel
+       placement 4 in 4 in shove mode. PNS's clock limits never fired (counted), so memory order was the
+       cause. With this patch (M7-T2 rerun, 2026-11-07): one route in 4 runs on all 3 boards in both modes,
+       PNS's clock limits fired 0 times, and turning PNS's debug messages on (which moves memory around) gives
+       the same routes. KiCad's own "attempt finish" repeats too. Walk-around routes that already repeated are
+       unchanged.
+Upstream: yes, a bug fix: an interactive router should do the same thing for the same moves. Only the order of
+       choices between equal candidates changes; every item is 8 bytes larger.
+diff --git a/pcbnew/router/pns_index.cpp b/pcbnew/router/pns_index.cpp
+index 3869f10..734c836 100644
+--- a/pcbnew/router/pns_index.cpp
++++ b/pcbnew/router/pns_index.cpp
+@@ -22,6 +22,9 @@
+ #include "pns_index.h"
+ #include "pns_router.h"
+ 
++#include <algorithm>
++#include <vector>
++
+ namespace PNS {
+ 
+ 
+@@ -63,7 +66,12 @@ void INDEX::BuildSpatialIndex()
+     // Group items by sub-index layer
+     std::map<int, std::vector<std::pair<ITEM*, BOX2I>>> layerItems;
+ 
+-    for( ITEM* item : m_allItems )
++    // m_allItems is hashed by address; the bulk load breaks ties by input order, so feed it the
++    // items in the order they were made to get the same tree in every run.
++    std::vector<ITEM*> sortedItems( m_allItems.begin(), m_allItems.end() );
++    std::sort( sortedItems.begin(), sortedItems.end(), ITEM_SERIAL_LESS() );
++
++    for( ITEM* item : sortedItems )
+     {
+         const PNS_LAYER_RANGE& range = item->Layers();
+ 
+diff --git a/pcbnew/router/pns_item.cpp b/pcbnew/router/pns_item.cpp
+index d0eef45..5735ab6 100644
+--- a/pcbnew/router/pns_item.cpp
++++ b/pcbnew/router/pns_item.cpp
+@@ -19,6 +19,8 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ 
++#include <atomic>
++
+ #include "pns_node.h"
+ #include "pns_item.h"
+ #include "pns_line.h"
+@@ -263,6 +265,8 @@ bool ITEM::collideSimple( const ITEM* aHead, const NODE* aNode, int aLayer,
+                     OBSTACLE obs;
+                     obs.m_head = const_cast<ITEM*>( aHead );
+                     obs.m_item = const_cast<ITEM*>( this );
++                    obs.m_headSerial = aHead->Serial();
++                    obs.m_itemSerial = Serial();
+                     obs.m_clearance = clearance;
+                     obs.m_distFirst = 0;
+                     obs.m_maxFanoutWidth = 0;
+@@ -288,6 +292,8 @@ bool ITEM::collideSimple( const ITEM* aHead, const NODE* aNode, int aLayer,
+                     OBSTACLE obs;
+                     obs.m_head = const_cast<ITEM*>( aHead );
+                     obs.m_item = const_cast<ITEM*>( this );
++                    obs.m_headSerial = aHead->Serial();
++                    obs.m_itemSerial = Serial();
+                     obs.m_clearance = clearance;
+                     obs.m_distFirst = 0;
+                     obs.m_maxFanoutWidth = 0;
+@@ -362,6 +368,14 @@ const NODE* ITEM::OwningNode() const
+         return static_cast<const NODE*>( Owner() );
+ }
+ 
++uint64_t ITEM_SERIAL::next()
++{
++    static std::atomic<uint64_t> counter( 0 );
++
++    return counter.fetch_add( 1, std::memory_order_relaxed );
++}
++
++
+ LINKED_ITEM::UNIQ_ID LINKED_ITEM::genNextUid()
+ {
+     static UNIQ_ID uidCount = 0; // fixme: make atomic
+diff --git a/pcbnew/router/pns_item.h b/pcbnew/router/pns_item.h
+index 66b3fb0..9e63022 100644
+--- a/pcbnew/router/pns_item.h
++++ b/pcbnew/router/pns_item.h
+@@ -23,6 +23,7 @@
+ #ifndef PNS_ITEM_H
+ #define PNS_ITEM_H
+ 
++#include <cstdint>
+ #include <memory>
+ #include <set>
+ #include <unordered_set>
+@@ -59,6 +60,29 @@ public:
+     virtual ~ITEM_OWNER() {};
+ };
+ 
++/**
++ * A number given to every item when it is made, counting up; a copy gets a new one.
++ *
++ * Sets of items and choices between equal candidates use it instead of the items' memory
++ * addresses, which change from run to run, so the same board and the same moves always give
++ * the same route.  Assigning one item to another keeps the target's number, so an item never
++ * changes its place in an ordered set.
++ */
++class ITEM_SERIAL
++{
++public:
++    ITEM_SERIAL() : m_value( next() ) {}
++    ITEM_SERIAL( const ITEM_SERIAL& ) : m_value( next() ) {}
++    ITEM_SERIAL& operator=( const ITEM_SERIAL& ) { return *this; }
++
++    uint64_t Value() const { return m_value; }
++
++private:
++    static uint64_t next();
++
++    uint64_t m_value;
++};
++
+ class OWNABLE_ITEM
+ {
+ public:
+@@ -312,6 +336,11 @@ public:
+ 
+     virtual const NODE* OwningNode() const;
+ 
++    /**
++     * @return the number this item was given when it was made (see ITEM_SERIAL).
++     */
++    uint64_t Serial() const { return m_serial.Value(); }
++
+ private:
+     bool collideSimple( const ITEM* aHead, const NODE* aNode, int aLayer,
+                         COLLISION_SEARCH_CONTEXT* aCtx ) const;
+@@ -334,6 +363,20 @@ protected:
+     bool            m_isVirtual;
+     bool            m_isFreePad;
+     bool            m_isCompoundShapePrimitive;
++
++private:
++    ITEM_SERIAL     m_serial;
++};
++
++/**
++ * Orders items by the order they were made in (ITEM::Serial()), the same in every run.
++ */
++struct ITEM_SERIAL_LESS
++{
++    bool operator()( const ITEM* aA, const ITEM* aB ) const
++    {
++        return aA->Serial() < aB->Serial();
++    }
+ };
+ 
+ template<typename T, typename S>
+diff --git a/pcbnew/router/pns_line_placer.cpp b/pcbnew/router/pns_line_placer.cpp
+index d9c0355..3b8c928 100644
+--- a/pcbnew/router/pns_line_placer.cpp
++++ b/pcbnew/router/pns_line_placer.cpp
+@@ -1807,7 +1807,7 @@ bool PLACEMENT_ALGO::simplifyNewLine( NODE* aNode, LINKED_ITEM* aLatest )
+     NODE::ITEM_VECTOR removed, added;
+     aNode->GetUpdatedItems( removed, added );
+ 
+-    std::set<ITEM*> cleanup;
++    std::set<ITEM*, ITEM_SERIAL_LESS> cleanup; // removed in the order they were made
+ 
+     auto processJoint =
+             [&]( const JOINT* aJoint, ITEM* aItem )
+@@ -2289,7 +2289,7 @@ bool PLACEMENT_ALGO::removeLoops( NODE* aNode, LINE& aLatest )
+     if( aLatest.CLine().CPoint( 0 ) == aLatest.CLine().CLastPoint() )
+         return false;
+ 
+-    std::set<LINKED_ITEM *> toErase;
++    std::set<LINKED_ITEM*, ITEM_SERIAL_LESS> toErase; // removed in the order they were made
+     aLatest.ClearLinks();
+     aNode->Add( aLatest, true );
+ 
+diff --git a/pcbnew/router/pns_node.cpp b/pcbnew/router/pns_node.cpp
+index 1f71a31..84f9620 100644
+--- a/pcbnew/router/pns_node.cpp
++++ b/pcbnew/router/pns_node.cpp
+@@ -20,8 +20,10 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ 
++#include <algorithm>
+ #include <vector>
+ #include <cassert>
++#include <tuple>
+ #include <utility>
+ 
+ #include <math/vector2d.h>
+@@ -318,13 +320,16 @@ NODE::OPT_OBSTACLE NODE::NearestObstacle( const LINE* aLine,
+     DIRECTION_45::CORNER_MODE cornerMode = ROUTER::GetInstance()->Settings().GetCornerMode();
+     OBSTACLES                 obstacleSet;
+ 
++    // One head item for all the segments: clearances between &s and other items are cached, and
++    // an item touching several segments goes into the obstacle set once (the set is ordered by
++    // the head's serial number, then the item's).
++    SEGMENT s( *aLine, SEG() );
++
+     for( int i = 0; i < aLine->CLine().SegmentCount(); i++ )
+     {
+-        // Note: Clearances between &s and other items are cached,
+-        // which means they'll be the same for all segments in the line.
+-        // Disabling the cache will lead to slowness.
++        const SEG seg = aLine->CLine().CSegment( i );
+ 
+-        const SEGMENT s( *aLine, aLine->CLine().CSegment( i ) );
++        s.SetEnds( seg.A, seg.B );
+         QueryColliding( &s, obstacleSet, aOpts );
+     }
+ 
+@@ -1288,7 +1293,18 @@ void NODE::FinalizeBulkAdd()
+ void NODE::FixupVirtualVias()
+ {
+     const SEGMENT* locked_seg = nullptr;
+-    std::vector<VVIA*> vvias;
++
++    // Where a virtual via goes. They are made after the walk below, in a fixed order: the joint
++    // table is hashed by the net's address, so its own order changes from run to run.
++    struct VVIA_AT
++    {
++        VECTOR2I   pos;
++        int        layer;
++        int        diameter;
++        NET_HANDLE net;
++    };
++
++    std::vector<VVIA_AT> vvias;
+ 
+     for( auto& jointPair : m_joints )
+     {
+@@ -1352,8 +1368,8 @@ void NODE::FixupVirtualVias()
+         {
+             // fixme: the hull margin here is an ugly temporary workaround. The real fix
+             // is to use octagons for via force propagation.
+-            vvias.push_back( new VVIA( joint.Pos(), joint.Layers().Start(),
+-                                       max_w + 2 * PNS_HULL_MARGIN, joint.Net() ) );
++            vvias.push_back( { joint.Pos(), joint.Layers().Start(), max_w + 2 * PNS_HULL_MARGIN,
++                               joint.Net() } );
+         }
+ 
+         if( is_locked )
+@@ -1362,14 +1378,29 @@ void NODE::FixupVirtualVias()
+                                         locked_seg->Seg().B :
+                                         locked_seg->Seg().A;
+ 
+-            vvias.push_back( new VVIA( secondPos, joint.Layers().Start(),
+-                                       max_w + 2 * PNS_HULL_MARGIN, joint.Net() ) );
++            vvias.push_back( { secondPos, joint.Layers().Start(), max_w + 2 * PNS_HULL_MARGIN,
++                               joint.Net() } );
+         }
+     }
+ 
+-    for( auto vvia : vvias )
++    auto netCode =
++            [&]( NET_HANDLE aNet )
++            {
++                return m_ruleResolver ? m_ruleResolver->NetCode( aNet ) : 0;
++            };
++
++    std::sort( vvias.begin(), vvias.end(),
++               [&]( const VVIA_AT& aA, const VVIA_AT& aB )
++               {
++                   return std::make_tuple( aA.pos.x, aA.pos.y, aA.layer, aA.diameter, netCode( aA.net ) )
++                          < std::make_tuple( aB.pos.x, aB.pos.y, aB.layer, aB.diameter,
++                                             netCode( aB.net ) );
++               } );
++
++    for( const VVIA_AT& vvia : vvias )
+     {
+-        Add( ItemCast<VIA>( std::unique_ptr<VVIA>( vvia ) ) );
++        Add( ItemCast<VIA>( std::make_unique<VVIA>( vvia.pos, vvia.layer, vvia.diameter,
++                                                    vvia.net ) ) );
+     }
+ }
+ 
+@@ -1591,6 +1622,10 @@ void NODE::GetUpdatedItems( ITEM_VECTOR& aRemoved, ITEM_VECTOR& aAdded )
+ 
+     for( ITEM* item : *m_index )
+         aAdded.push_back( item );
++
++    // Both sets are hashed by address: hand the items over in the order they were made.
++    std::sort( aRemoved.begin(), aRemoved.end(), ITEM_SERIAL_LESS() );
++    std::sort( aAdded.begin(), aAdded.end(), ITEM_SERIAL_LESS() );
+ }
+ 
+ 
+@@ -1648,10 +1683,18 @@ void NODE::Commit( NODE* aNode )
+     if( aNode->isRoot() )
+         return;
+ 
+-    for( ITEM* item : aNode->m_override )
++    // Both sets are hashed by address; taking the items in the order they were made keeps this
++    // node's spatial index, and so every later search, the same in every run.
++    ITEM_VECTOR removed( aNode->m_override.begin(), aNode->m_override.end() );
++    ITEM_VECTOR added( aNode->m_index->begin(), aNode->m_index->end() );
++
++    std::sort( removed.begin(), removed.end(), ITEM_SERIAL_LESS() );
++    std::sort( added.begin(), added.end(), ITEM_SERIAL_LESS() );
++
++    for( ITEM* item : removed )
+         Remove( item );
+ 
+-    for( ITEM* item : *aNode->m_index )
++    for( ITEM* item : added )
+     {
+         if( item->HasHole() )
+         {
+@@ -1723,6 +1766,8 @@ void NODE::RemoveByMarker( int aMarker )
+             garbage.emplace_back( item );
+     }
+ 
++    std::sort( garbage.begin(), garbage.end(), ITEM_SERIAL_LESS() );
++
+     for( ITEM* item : garbage )
+         Remove( item );
+ }
+diff --git a/pcbnew/router/pns_node.h b/pcbnew/router/pns_node.h
+index 6736bf7..0a3f5c2 100644
+--- a/pcbnew/router/pns_node.h
++++ b/pcbnew/router/pns_node.h
+@@ -103,19 +103,22 @@ struct OBSTACLE
+     VECTOR2I         m_pos;
+     int              m_distFirst;      ///< ... and the distance thereof
+     int              m_maxFanoutWidth; ///< worst case (largest) width of the tracks connected to the item
++    uint64_t         m_headSerial = 0; ///< m_head's ITEM::Serial(), taken while m_head was alive
++    uint64_t         m_itemSerial = 0; ///< m_item's ITEM::Serial()
+ 
+     bool operator==(const OBSTACLE& other) const
+     {
+         return m_head == other.m_head && m_item == other.m_item;
+     }
+ 
++    /// Ordered by the items' serial numbers, not their addresses, so that obstacle sets (and the
++    /// choice between equally near obstacles) are the same in every run.
+     bool operator<(const OBSTACLE& other) const
+     {
+-        if( (uintptr_t)m_head < (uintptr_t)other.m_head )
+-            return true;
+-        else if ( m_head == other.m_head )
+-            return (uintptr_t)m_item < (uintptr_t)other.m_item;
+-        return false;
++        if( m_headSerial != other.m_headSerial )
++            return m_headSerial < other.m_headSerial;
++
++        return m_itemSerial < other.m_itemSerial;
+     }
+ };
+ 
+diff --git a/pcbnew/router/pns_topology.cpp b/pcbnew/router/pns_topology.cpp
+index edb043b..6465a8f 100644
+--- a/pcbnew/router/pns_topology.cpp
++++ b/pcbnew/router/pns_topology.cpp
+@@ -216,7 +216,8 @@ ITEM* TOPOLOGY::NearestUnconnectedItem( const JOINT* aStart, int* aAnchor, int a
+                 VECTOR2I p = item->Anchor( i );
+                 int d = ( p - aStart->Pos() ).EuclideanNorm();
+ 
+-                if( d < best_dist )
++                // The set is ordered by address: break a tie by the order the items were made.
++                if( d < best_dist || ( d == best_dist && best && item->Serial() < best->Serial() ) )
+                 {
+                     best_dist = d;
+                     best = item;

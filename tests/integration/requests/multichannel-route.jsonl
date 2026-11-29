@@ -1,0 +1,14 @@
+# perfboard-engine run requests for third_party/kicad/demos/multichannel/multichannel_mixer-unrouted.kicad_pcb (D1-T13):
+# the route step on the board as KiCad ships it, keeping its own 159 tracks and vias (the default since D1-T14:
+# 148 unrouted before, 1 after, as some old tracks lead to the parts parked off the board). Revision 1: the route
+# (Freerouting by name, since Loom is the default from M7b-T16; its own pass budget, a 10-minute safety stop);
+# revision 2: undo it; revision 3: redo it. The fingerprints around them must match: after the undo the loaded
+# one, after the redo the routed one (smoke runs it with `run` twice and over gRPC once).
+{"fingerprint": {}}
+{"route": {"router": "freerouting", "intent": "route every connection", "expect_revision": 0, "time_budget_ms": 600000}}
+{"fingerprint": {}}
+{"undo": {"to_revision": 0, "intent": "take the route back"}}
+{"fingerprint": {}}
+{"undo": {"to_revision": 1, "intent": "route again from the journal"}}
+{"fingerprint": {}}
+{"journal": {}}

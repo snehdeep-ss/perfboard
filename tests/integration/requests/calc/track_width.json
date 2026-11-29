@@ -1,0 +1,61 @@
+{
+  "about": "track_width's worked examples (SK-T7): each a Calculate request and the numbers its source prints, each within half its last printed digit. docs/research/calc-sources/README.md has the pages and quotes.",
+  "examples": [
+    {
+      "example": "Brooks and Adam, Figure 6-1, p. 33: 100 mil, 2 oz, 10 A, \"IPC 2152 Air External\": 39.97 °C",
+      "request": {
+        "track_width": {
+          "layer": "LAYER_OUTER",
+          "current_ma": {"value": 10000, "source": {"kind": "paper", "title": "Brooks and Adam, Trace Currents and Temperatures Revisited (2015)", "locator": "§6, Figure 6-1, p. 33"}},
+          "copper_thickness": {"value_nm": "68580", "source": {"kind": "paper", "title": "Brooks and Adam, Trace Currents and Temperatures Revisited (2015)", "locator": "§6, Figure 6-1, p. 33", "quote": "2 Oz., taken as 2.70 mil"}},
+          "width": {"value_nm": "2540000", "source": {"kind": "paper", "title": "Brooks and Adam, Trace Currents and Temperatures Revisited (2015)", "locator": "§6, Figure 6-1, p. 33"}}
+        }
+      },
+      "printed": [
+        {"at": "/track_width/temperature_rise_c", "value": 39.97, "within": 0.005}
+      ]
+    },
+    {
+      "example": "Brooks and Adam, Figure 6-2, p. 33: the same track, \"IPC 2152 Air Internal\": 33.22 °C",
+      "request": {
+        "track_width": {
+          "layer": "LAYER_INNER",
+          "current_ma": {"value": 10000, "source": {"kind": "paper", "title": "Brooks and Adam, Trace Currents and Temperatures Revisited (2015)", "locator": "§6, Figure 6-1, p. 33"}},
+          "copper_thickness": {"value_nm": "68580", "source": {"kind": "paper", "title": "Brooks and Adam, Trace Currents and Temperatures Revisited (2015)", "locator": "§6, Figure 6-1, p. 33", "quote": "2 Oz., taken as 2.70 mil"}},
+          "width": {"value_nm": "2540000", "source": {"kind": "paper", "title": "Brooks and Adam, Trace Currents and Temperatures Revisited (2015)", "locator": "§6, Figure 6-2, p. 33"}}
+        }
+      },
+      "printed": [
+        {"at": "/track_width/temperature_rise_c", "value": 33.22, "within": 0.005}
+      ]
+    },
+    {
+      "example": "Brooks and Adam, p. 33, back the other way: 39.97 °C outside gives the printed 100 mil (our fit gives 2 539 726 nm: the rise was rounded)",
+      "request": {
+        "track_width": {
+          "layer": "LAYER_OUTER",
+          "current_ma": {"value": 10000, "source": {"kind": "paper", "title": "Brooks and Adam, Trace Currents and Temperatures Revisited (2015)", "locator": "§6, Figure 6-1, p. 33"}},
+          "copper_thickness": {"value_nm": "68580", "source": {"kind": "paper", "title": "Brooks and Adam, Trace Currents and Temperatures Revisited (2015)", "locator": "§6, Figure 6-1, p. 33", "quote": "2 Oz., taken as 2.70 mil"}},
+          "temperature_rise_c": {"value": 39.97, "source": {"kind": "paper", "title": "Brooks and Adam, Trace Currents and Temperatures Revisited (2015)", "locator": "§6, Figure 6-1, p. 33"}}
+        }
+      },
+      "printed": [
+        {"at": "/track_width/width_nm", "value": 2540000, "within": 12700}
+      ]
+    },
+    {
+      "example": "Brooks and Adam, p. 33, back the other way: 33.22 °C inside gives the printed 100 mil (our fit gives 2 540 248 nm: the rise was rounded)",
+      "request": {
+        "track_width": {
+          "layer": "LAYER_INNER",
+          "current_ma": {"value": 10000, "source": {"kind": "paper", "title": "Brooks and Adam, Trace Currents and Temperatures Revisited (2015)", "locator": "§6, Figure 6-1, p. 33"}},
+          "copper_thickness": {"value_nm": "68580", "source": {"kind": "paper", "title": "Brooks and Adam, Trace Currents and Temperatures Revisited (2015)", "locator": "§6, Figure 6-1, p. 33", "quote": "2 Oz., taken as 2.70 mil"}},
+          "temperature_rise_c": {"value": 33.22, "source": {"kind": "paper", "title": "Brooks and Adam, Trace Currents and Temperatures Revisited (2015)", "locator": "§6, Figure 6-2, p. 33"}}
+        }
+      },
+      "printed": [
+        {"at": "/track_width/width_nm", "value": 2540000, "within": 12700}
+      ]
+    }
+  ]
+}

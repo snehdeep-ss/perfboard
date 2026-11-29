@@ -1,0 +1,9 @@
+# Requests for third_party/kicad/demos/multichannel/multichannel_mixer-unrouted.kicad_pcb: the case behind B241, shortened from
+# SK-T10's run 3 without the playbook. The via at (149.6, 81.4) is on GND and touches only the GND zone. Revision 1 puts C12's
+# +12V pad on it, so it takes +12V; revision 2 moves C12 away, so a full connectivity rebuild gives it GND again. Before patch
+# 0006 an edit didn't look at the via again, so only a DRC (a rebuild) changed its net, outside any commit, and the journal
+# didn't replay. SessionDrcReplayTest runs a DRC after each.
+{"apply":{"intent":"C12's +12V pad on the via","ops":[{"op_id":"C12","place_at":{"item":{"refdes":"C12"},"position":{"x_nm":150600000,"y_nm":79750000},"rotation_ddeg":-900,"side":"SIDE_BOTTOM"}}]}}
+# -> revision 1
+{"apply":{"intent":"C12 off the via","ops":[{"op_id":"C12","place_at":{"item":{"refdes":"C12"},"position":{"x_nm":152950000,"y_nm":89350000},"rotation_ddeg":-900,"side":"SIDE_BOTTOM"}}]}}
+# -> revision 2

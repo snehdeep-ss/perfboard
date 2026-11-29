@@ -1,0 +1,14 @@
+# Break: the board's lists are not put back after a scoped check (M5-T3's first must-fix): the board stays narrowed
+# Catch: judged ecc83-pp
+diff --git a/src/perfboard/kicad/ScopedDrcSteps.hpp b/src/perfboard/kicad/ScopedDrcSteps.hpp
+index d08f675..6ca9a2a 100644
+--- a/src/perfboard/kicad/ScopedDrcSteps.hpp
++++ b/src/perfboard/kicad/ScopedDrcSteps.hpp
+@@ -25,7 +25,6 @@ public:
+     explicit NarrowedLists(BOARD& board) : m_board(&board) { Swap(); }
+     ~NarrowedLists()
+     {
+-        Swap();
+         m_board->IncrementTimeStamp(); // the copper tree and the rest were built from the narrowed lists
+     }
+     NarrowedLists(const NarrowedLists&) = delete;

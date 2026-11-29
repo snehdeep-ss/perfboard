@@ -1,0 +1,9 @@
+# perfboard-engine run requests for third_party/kicad/demos/ecc83/ecc83-pp.kicad_pcb (M5-T9): findings after every
+# edit. A full DRC first (it starts the findings an edit's check compares with), then C1 put on C2 with the scoped
+# DRC (its "check" names the new courtyard overlap, its "pours" say the pours are stale since revision 1), then the
+# undo with the scoped DRC (the overlap resolved, the pours fresh again: the fills of revision 0).
+{"drc": {}}
+{"apply": {"intent": "put C1 on C2", "checks": {"scoped_drc": true}, "ops": [{"op_id": "move-C1", "place_at": {"item": {"refdes": "C1"}, "position": {"x_nm": 137160000, "y_nm": 125095000}, "rotation_ddeg": 0}}]}}
+# -> revision 1
+{"undo": {"to_revision": 0, "intent": "take C1 back", "checks": {"scoped_drc": true}}}
+# -> revision 2

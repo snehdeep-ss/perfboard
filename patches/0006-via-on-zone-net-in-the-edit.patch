@@ -1,0 +1,87 @@
+perfboard patch 0006: a via left touching only a zone gets the zone's net in the edit, not in the next rebuild.
+
+What:  A via that touches no track or pad, only a zone, takes the zone's net when it is searched
+       (CN_CONNECTIVITY_ALGO::searchConnections, its deferred zone nets). An edit searches only dirty items, and an
+       item that goes away doesn't make its neighbours dirty. So when a part's pad moves off such a via, the via keeps
+       the pad's net until the next full rebuild, which every DRC does, and that rebuild changes the net outside any
+       commit. This patch makes a removed item mark the vias it touched dirty, so an edit gives such a via the net a
+       rebuild would. It also passes that net change through the commit in PropagateNets, as propagateConnections does
+       for the nets it changes, and marks both nets dirty for the ratsnest.
+Why:   BACKLOG B241. Found by SK-T10's head-to-head: on multichannel the search put C12's +12V pad on a GND via, a move
+       took C12 away, and a DRC then put the via back on GND. The journal didn't replay, because the replay runs no
+       DRC. Case: tests/integration/requests/multichannel-via-left-on-zone.jsonl.
+Upstream: yes, a bug fix: an update and a rebuild of the same board must give such a via the same net. A via that lost a
+       connection is searched again, which after a zone refill means every via touching that zone. See also patches
+       0003, 0004 and 0005 (the same kind of bug).
+diff --git a/pcbnew/connectivity/connectivity_algo.cpp b/pcbnew/connectivity/connectivity_algo.cpp
+index 3857839c..f767b9d8 100644
+--- a/pcbnew/connectivity/connectivity_algo.cpp
++++ b/pcbnew/connectivity/connectivity_algo.cpp
+@@ -30,6 +30,7 @@
+ #include <connectivity/connectivity_algo.h>
+ #include <core/union_find.h>
+ #include <progress_reporter.h>
++#include <scoped_set_reset.h>
+ #include <geometry/geometry_utils.h>
+ #include <board.h>
+ #include <board_commit.h>
+@@ -373,7 +374,15 @@ void CN_CONNECTIVITY_ALGO::searchConnections()
+             }
+ 
+             if( !keepExisting )
++            {
++                MarkNetAsDirty( existingNet );
++                MarkNetAsDirty( bestNet );
++
++                if( m_propagationCommit )
++                    m_propagationCommit->Modify( cnItem->Parent() );
++
+                 cnItem->Parent()->SetNetCode( bestNet );
++            }
+ 
+             it = groupEnd;
+         }
+@@ -740,7 +749,12 @@ void CN_CONNECTIVITY_ALGO::propagateConnections( BOARD_COMMIT* aCommit )
+ void CN_CONNECTIVITY_ALGO::PropagateNets( BOARD_COMMIT* aCommit )
+ {
+     updateJumperPads();
+-    m_connClusters = SearchClusters( CSM_PROPAGATE );
++
++    {
++        SCOPED_SET_RESET<BOARD_COMMIT*> commit( m_propagationCommit, aCommit );
++        m_connClusters = SearchClusters( CSM_PROPAGATE );
++    }
++
+     propagateConnections( aCommit );
+ }
+ 
+diff --git a/pcbnew/connectivity/connectivity_algo.h b/pcbnew/connectivity/connectivity_algo.h
+index bece5fa8..aed72709 100644
+--- a/pcbnew/connectivity/connectivity_algo.h
++++ b/pcbnew/connectivity/connectivity_algo.h
+@@ -189,7 +189,17 @@ public:
+         void MarkItemsAsInvalid()
+         {
+             for( CN_ITEM* item : m_items )
++            {
+                 item->SetValid( false );
++
++                // A via that loses this item may now touch only a zone, and takes its net when
++                // searched, so look at it again here as a full rebuild would.
++                for( CN_ITEM* connected : item->ConnectedItems() )
++                {
++                    if( connected->Valid() && connected->Parent()->Type() == PCB_VIA_T )
++                        connected->SetDirty( true );
++                }
++            }
+         }
+ 
+         void Link( CN_ITEM* aItem )
+@@ -340,6 +350,7 @@ private:
+     std::mutex m_mutex;
+ 
+     PROGRESS_REPORTER* m_progressReporter = nullptr;
++    BOARD_COMMIT*      m_propagationCommit = nullptr;   ///< set during PropagateNets
+ };
+ 
+ 

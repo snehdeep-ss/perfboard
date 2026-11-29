@@ -1,0 +1,22 @@
+# perfboard-engine run requests for third_party/kicad/demos/multichannel/multichannel_mixer-unrouted.kicad_pcb (M2-T10).
+# Made once from the board's own parts (unique refdes, not locked). Expected revisions in the comments.
+{"apply": {"intent": "move J5, turn RV5", "ops": [{"op_id": "move-J5", "rationale": "make room", "place_at": {"item": {"refdes": "J5"}, "position": {"x_nm": 192285000, "y_nm": 87885000}, "rotation_ddeg": 1800}}, {"op_id": "turn-RV5", "rationale": "align pin 1", "rotate": {"item": {"refdes": "RV5"}, "rotation_ddeg": 900}}]}}
+# -> revision 1
+{"apply": {"intent": "flip C1, lock J9", "ops": [{"op_id": "flip-C1", "rationale": "bottom side", "flip": {"item": {"refdes": "C1"}}}, {"op_id": "lock-J9", "rationale": "fixed by the enclosure", "lock": {"item": {"refdes": "J9"}, "locked": true}}]}}
+# -> revision 2
+{"apply": {"dry_run": true, "intent": "try turning J5", "ops": [{"op_id": "try-J5", "rotate": {"item": {"refdes": "J5"}, "rotation_ddeg": 450}}]}}
+# dry run: no revision
+{"apply": {"intent": "one bad op: nothing is applied", "ops": [{"op_id": "turn-RV5-again", "rotate": {"item": {"refdes": "RV5"}, "rotation_ddeg": 900}}, {"op_id": "flip-missing", "flip": {"item": {"refdes": "NO_SUCH_PART"}}}]}}
+# rejected: no revision
+{"apply": {"allow_partial": true, "intent": "partial: the valid op is applied", "ops": [{"op_id": "turn-C1", "rotate": {"item": {"refdes": "C1"}, "rotation_ddeg": -900}}, {"op_id": "flip-missing", "flip": {"item": {"refdes": "NO_SUCH_PART"}}}]}}
+# -> revision 3
+{"apply": {"expect_revision": 99, "intent": "stale: rejected", "ops": [{"op_id": "flip-J5", "flip": {"item": {"refdes": "J5"}}}]}}
+{"apply": {"intent": "J9 is locked: rejected", "ops": [{"op_id": "move-J9", "place_at": {"item": {"refdes": "J9"}, "position": {"x_nm": 94785000, "y_nm": 65635000}, "rotation_ddeg": 0}}]}}
+{"undo": {"to_revision": 1, "intent": "back to after the first move"}}
+# -> revision 4
+{"undo": {"to_revision": 3, "intent": "redo"}}
+# -> revision 5
+{"apply": {"intent": "unlock J9, then move it", "ops": [{"op_id": "unlock-J9", "lock": {"item": {"refdes": "J9"}, "locked": false}}, {"op_id": "move-J9", "place_at": {"item": {"refdes": "J9"}, "position": {"x_nm": 94785000, "y_nm": 65635000}, "rotation_ddeg": 0}}]}}
+# -> revision 6
+{"fingerprint": {}}
+{"journal": {}}

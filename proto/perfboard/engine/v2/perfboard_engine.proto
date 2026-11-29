@@ -1,0 +1,2389 @@
+// perfboard engine API — v2 draft (mapped to the 31 design tasks in pcb-design-subtasks.md)
+//
+// Contract between the HARNESS (LLM planning, parts DB, datasheets, UI — private, separate
+// process; see perfboard_tools.proto) and the ENGINE (forked KiCad core + agent kernel — GPL,
+// one worker process per design session).
+//
+// Rule of thumb: geometry, physics, rules, files and checks live here (deterministic).
+// Judgement, language, live data and planning live in the harness.
+//
+// Task → RPC map (task numbers from pcb-design-subtasks.md):
+//   6  footprints ............ VerifyFootprint, GenerateFootprint
+//   8  calculations/sim ...... Simulate, Calculate
+//   9  draw schematic ........ ApplySchematic (AddBlock/Connect/...), LayoutSchematic
+//   10 schematic review ...... RunErc, Query
+//   11 test planning ......... ApplySchematic(AddTestPoint) + Apply(AddTestPoint)
+//   12 mechanical fit ........ ImportMechanical
+//   13 layers & factory ...... OpenSession(fab, stackup), Calculate(IMPEDANCE)
+//   14 design rules .......... Apply(AddConstraint/SetNetClass), Calculate(TRACK_WIDTH, ...)
+//   15 floorplan ............. Apply(DefineRegion/AssignToRegion)
+//   16 placement ............. Evaluate, OptimizePlacement, Apply(Place*)
+//   17 fan-out ............... Fanout
+//   18 critical routing ...... Route(priority classes), Apply(RouteDiffPair/TuneLength)
+//   19 power delivery ........ Apply(AddZone/AddPlane/AddStitching), Analyze(IR_DROP)
+//   20 general routing ....... Route
+//   21 ground/return paths ... Analyze(RETURN_PATH, LOOP_AREA, EMC_RISK)
+//   22 heat .................. Analyze(THERMAL)
+//   23 labels & finishing .... Finish (silkscreen, teardrops, fiducials)
+//   24 rule check ............ RunDrc (full/scoped), SyncSchematicToBoard (parity)
+//   25 signal/power/noise .... Analyze(CROSSTALK, IMPEDANCE_CHECK, IR_DROP, EMC_RISK)
+//   26 manufacturability ..... Analyze(DFM, DFA)
+//   27 design review ......... BuildReviewBundle, Render
+//   28 fab files ............. Export
+//   31 revisions ............. TagRevision, DiffRevisions, SyncSchematicToBoard
+//   (1–5, 7, 29, 30 are harness tasks — see perfboard_tools.proto)
+//
+// Design rules for the API:
+//  - Coarse-grained and batched: one call does a lot (LLM round trips cost seconds).
+//  - Validate everything, apply atomically or reject (like a pre-trade risk check).
+//  - Optimistic concurrency: writes carry expect_revision.
+//  - Deterministic: integer nanometres, explicit seed, pinned engine_version.
+//  - Every op may carry rationale + sources; the journal becomes the Evidence Pack.
+//
+// Field rules (from M3 on, a client exists): never reuse or renumber a field; retire one with
+// `reserved`. M3 (2026-10-13) changed: `atomic` → `allow_partial` (unset = all-or-nothing);
+// `expect_revision` and the DRC counts became `optional`; ApplyResult gained transaction_error,
+// stale_zone_ids, nets_not_restored, duration_us; CheckReport.capped_types; QueryRequest.max_items;
+// the GetSessionInfo and GetJournal RPCs (JournalBlob, SessionInfo journal counters) (T3). Then buf's
+// STANDARD naming (T13): EngineService, one <Rpc>Request/<Rpc>Response per RPC (most wrap the domain
+// message), enum values prefixed with their enum's name (also in JSON: "STATUS_OK", "SIDE_TOP"), this file
+// in perfboard/engine/v2/. Details: the M3 plan (T3, T13).
+// D1-T8 (2026-10-23): PlacementJob fields 8–20, Progress.best_cost, JobDone.apply_result / placement_report and
+// the PlacementReport messages (all additive). One deliberate exception to "never renumber": PlaceOnEdge's
+// `float position_along = 4` became `optional double position_along = 5` with the same name (field 4
+// reserved; `buf breaking` reports it). Safe: no client could use it before (the place_on_edge op answers
+// UNSUPPORTED_OP and PlacementJob had no edge rules), JSON reads the same, and a float can't hold the request
+// files' exact places. Details: the D1 plan, T8 notes.
+// D1-T14 (2026-10-25): RouteJob fields 8–11, JobDone.route_report and the RouteReport message (additive); the
+// Route RPC is built (through Freerouting). Details: the D1 plan, T14 notes.
+// D1-T15 (2026-10-26): RenderRequest's highlight_nets and annotate_findings are drawn, new fields 10–11 (marks
+// for decoupling pairs and fixed parts), RenderResponse fields 9–10 (additive). Details: the D1 plan, T15 notes.
+// SK-T3 (2026-11-03): the calculators' contract (ADR-0018): CitedNumber, CitedLength, CalcInput, CalcStep, one
+// request and one result message per calculator (CalculateRequest.calculation, CalculateResponse.result, fields
+// from 10), CalculateResponse fields 4–8 and CalcKind values 7–11 (all additive). Details: the SK plan, T3 notes,
+// and docs/design/calculators.md.
+// M5-T5 (2026-11-17): a DRC Finding keeps every item KiCad names (was two), Finding.nets and
+// exclusion_comment (12–13), CheckReport.excluded_findings and excluded_counts (10–11) (all additive). Details:
+// the M5 plan, T5 notes.
+// M5-T10 (2026-11-18): CheckPolicy.refill_zones is built (a Transaction may then have no ops), ApplyResult.refill
+// (18) and the RefillReport message (additive). Details: the M5 plan, T10 notes.
+// L1-F3 (2026-11-19): OpenFacts.shared_id_items (8) and the SharedIdItem message (additive). On a board whose
+// parts, tracks or vias don't all have an ID of their own every change is refused (SHARED_ITEM_IDS, in the
+// result); OpenSession answers FAILED_PRECONDITION with SHARED_ITEM_IDS for a board where two parts share an ID.
+// Details: the L1 plan, F3 note.
+// M8b-T8 (2026-11-20): the schematic over the engine (ADR-0030: a worker program per schematic session).
+// OpenSessionRequest.from gains new_schematic (6, NewSchematic) and schematic_project_path (7); AddSymbol.symbol_text
+// (5); Finding.sch_items (14, SchItem) and sheet_path (15); NotCheckedReason NEEDS_FOOTPRINTS (7); OpResult.reference,
+// notes, nets_left_short (5-7); ApplyResult.pwr_flags (19, PwrFlagNote); SessionInfo.kind (14, SessionKind) and
+// is_read_only (15). ApplySchematic, RunErc, Query.sheet, Render VIEW_SCHEMATIC and Export "kicad" of a schematic
+// session are built (all additive). Details: the M8b plan, "M8b-T8: the API rules", and src/perfboard/api/README.md.
+// M5-T18 (2026-11-22): Analyze is built for LOOP_AREA, RETURN_PATH and the new TOO_THIN (11). AnalyzeRequest.currents
+// (7, NetCurrent) and list_slow_findings (8); AnalyzeResult.reports (4, AnalysisReport and its detail messages),
+// revision (5), pours (6), scope (7), scope_parts (8), scope_nets (9) (all additive). AnalyzeResult.by_kind is left
+// empty (a map's order on the wire is not fixed, B37). Details: the M5 plan, "M5-T18 notes".
+
+syntax = "proto3";
+
+package perfboard.engine.v2;
+
+// ═══════════════════════════════ Service ═══════════════════════════════
+
+service EngineService {
+  // ── Sessions, branches, revisions ──
+  // L1-F3: FAILED_PRECONDITION with SHARED_ITEM_IDS for a board where two parts share an ID (the engine's model
+  // keeps parts by ID); nothing is loaded.
+  rpc OpenSession(OpenSessionRequest) returns (OpenSessionResponse);
+  rpc CloseSession(CloseSessionRequest) returns (CloseSessionResponse);
+  rpc CreateBranch(CreateBranchRequest) returns (CreateBranchResponse);
+  rpc ListBranches(ListBranchesRequest) returns (ListBranchesResponse);
+  rpc PromoteBranch(PromoteBranchRequest) returns (PromoteBranchResponse);
+  rpc DiscardBranch(DiscardBranchRequest) returns (DiscardBranchResponse);
+  rpc Undo(UndoRequest) returns (UndoResponse);
+  rpc TagRevision(TagRevisionRequest) returns (TagRevisionResponse);  // 31: "Rev A"
+  rpc DiffRevisions(DiffRevisionsRequest) returns (DiffRevisionsResponse);  // 31: what changed + images
+  rpc GetSessionInfo(GetSessionInfoRequest) returns (GetSessionInfoResponse);  // head revision + metrics (after a timeout)
+  rpc GetJournal(GetJournalRequest) returns (GetJournalResponse);  // the whole journal (proof, replay)
+
+  // ── Library (task 6) ──
+  rpc VerifyFootprint(VerifyFootprintRequest) returns (VerifyFootprintResponse);
+  rpc GenerateFootprint(GenerateFootprintRequest) returns (GenerateFootprintResponse);
+
+  // ── Schematic (tasks 9, 10, 11) ──
+  rpc ApplySchematic(ApplySchematicRequest) returns (ApplySchematicResponse);
+  rpc LayoutSchematic(LayoutSchematicRequest) returns (LayoutSchematicResponse);  // tidy drawing
+  rpc RunErc(RunErcRequest) returns (RunErcResponse);
+
+  // ── Simulation & calculators (tasks 8, 13, 14) ──
+  rpc Simulate(SimulateRequest) returns (SimulateResponse);  // ngspice inside KiCad
+  rpc Calculate(CalculateRequest) returns (CalculateResponse);  // impedance, track width, ...
+
+  // ── Schematic → board sync (tasks 24, 31) ──
+  rpc SyncSchematicToBoard(SyncSchematicToBoardRequest) returns (SyncSchematicToBoardResponse);
+
+  // ── Board setup (tasks 12, 13) ──
+  rpc ImportMechanical(ImportMechanicalRequest) returns (ImportMechanicalResponse);
+
+  // ── Board mutation (tasks 14–19, 23) ──
+  rpc Apply(ApplyRequest) returns (ApplyResponse);
+
+  // ── Fast scoring, no mutation (task 16) ──
+  rpc Evaluate(EvaluateRequest) returns (EvaluateResponse);
+
+  // ── Long-running solvers (tasks 16, 17, 18, 20, 23) ──
+  rpc OptimizePlacement(OptimizePlacementRequest) returns (stream OptimizePlacementResponse);
+  rpc Fanout(FanoutRequest) returns (stream FanoutResponse);
+  rpc Route(RouteRequest) returns (stream RouteResponse);
+  rpc Finish(FinishRequest) returns (stream FinishResponse);
+  rpc CancelJob(CancelJobRequest) returns (CancelJobResponse);
+
+  // ── Checks & analysis (tasks 21, 22, 24, 25, 26) ──
+  rpc RunDrc(RunDrcRequest) returns (RunDrcResponse);
+  rpc Analyze(AnalyzeRequest) returns (AnalyzeResponse);
+  rpc GetMetrics(GetMetricsRequest) returns (GetMetricsResponse);
+
+  // ── Observation & review (task 27) ──
+  rpc Query(QueryRequest) returns (QueryResponse);
+  rpc Render(RenderRequest) returns (RenderResponse);
+  rpc BuildReviewBundle(BuildReviewBundleRequest) returns (BuildReviewBundleResponse);
+
+  // ── Outputs (task 28) ──
+  rpc Export(ExportRequest) returns (ExportResponse);
+  rpc BuildEvidencePack(BuildEvidencePackRequest) returns (BuildEvidencePackResponse);
+}
+
+// ═══════════════════════════════ Basics ═══════════════════════════════
+
+
+// Board lengths are integer nanometres (KiCad internal units). Angles in tenths of a degree.
+message Vec2 { int64 x_nm = 1; int64 y_nm = 2; }
+message Box2 { Vec2 min = 1; Vec2 max = 2; }
+message Polyline { repeated Vec2 points = 1; }
+message Polygon { repeated Vec2 outline = 1; repeated Polyline holes = 2; }
+
+enum Side { SIDE_UNSPECIFIED = 0; SIDE_TOP = 1; SIDE_BOTTOM = 2; }
+
+message ItemRef {                      // stable across revisions
+  oneof ref {
+    string uuid = 1;                   // KiCad KIID
+    string refdes = 2;                 // "U3"; or a part's unique name when several share a refdes ("POLY@03d6bcdb",
+                                       // as the views name parts: D1-T17d). A shared refdes: AMBIGUOUS_REF in ops
+                                       // and jobs; an items query lists every part that has it
+    string net = 3;                    // "USB_D+"
+    string group = 4;                  // semantic group / block instance, e.g. "buck_3v3"
+    string region = 5;                 // floorplan region name
+  }
+}
+message ItemSet { repeated ItemRef items = 1; }
+
+message SessionRef { string session_id = 1; }   // session_id: a random UUID per session (M3-Q12)
+message BranchRef  { string session_id = 1; string branch_id = 2; }
+message JobRef     { string job_id = 1; }
+
+message Source {                       // feeds the Evidence Pack
+  // "datasheet", "app_note", "standard", "paper", "measurement", "fab_rule", "calc" (a calculator run: title its
+  // method_version, locator its calc_id; in a CalcStep, a step of plain arithmetic: locator "arithmetic on the cited
+  // inputs"), "user" (a what-if: say so in quote), "block_library"
+  string kind = 1;
+  string title = 2;
+  string locator = 3;                  // "p.12, §2.2.1" or URL
+  string quote = 4;
+}
+
+message ErrorInfo {
+  string code = 1;                     // "COLLISION", "UNKNOWN_REF", "INFEASIBLE", "STALE_REVISION"...
+  string message = 2;
+  repeated ItemRef involved = 3;
+  string hint = 4;                     // actionable suggestion for the agent
+  // Calculate (SK-T7): the input a refusal is about, by its path in the request, as CalcInput.name
+  // ("track_width.width"); or the calculation's name ("crystal_load"), or a field of CalculateRequest ("kind").
+  string input = 5;
+}
+
+// Common shape for any problem found by any checker (ERC, DRC, analysis).
+message Finding {
+  string id = 1;
+  string checker = 2;                  // "erc", "drc", "return_path", "dfm", ...
+  string type = 3;                     // e.g. "clearance", "plane_gap_crossing"
+  enum Severity { SEVERITY_UNSPECIFIED = 0; SEVERITY_INFO = 1; SEVERITY_WARNING = 2; SEVERITY_ERROR = 3; }
+  Severity severity = 4;               // DRC: an excluded finding carries the board's severity for its code, as
+                                       // kicad-cli's report does (M5-T5)
+  string message = 5;
+  // DRC: every item KiCad names, in their IDs' order (D1-T17d: the same every run); all of them since M5-T5 (it
+  // was at most two): often two, a solder mask bridge three (the mask opening and the two copper items it joins),
+  // a connection-width or length finding can name many. An item of a part is given by the part's refdes, any
+  // other item by its KiCad ID.
+  repeated ItemRef items = 6;
+  Vec2 location = 7;
+  int32 layer = 8;                     // KiCad's layer number; -1 (UNDEFINED_LAYER): the check is not about one
+                                       // layer (e.g. drill sizes, silk to the board edge)
+  double value = 9;                    // measured value (e.g. 42.0 mm² loop area)
+  double limit = 10;                   // allowed value
+  string fix_hint = 11;
+  // M5-T5, DRC: the net of each item in `items`, in the same order (as many as `items`); "" for an item on no
+  // net (a part, a drawing, a mask opening, a pad with no net).
+  repeated string nets = 12;
+  // M5-T5, DRC: only in CheckReport.excluded_findings: the designer's note on the exclusion; may be empty.
+  // M8b-T8: ERC's too.
+  string exclusion_comment = 13;
+  // M8b-T8, ERC (checker "erc"): every item KiCad names, in KiCad's order (a pin by its part and number, a label
+  // by its text, ...). `items` names the same items as ItemRefs (a part by refdes, anything else by its KiCad
+  // ID), `location` is KiCad's marker on the sheet `sheet_path`, `layer` is -1.
+  repeated SchItem sch_items = 14;
+  // M8b-T8, ERC: the sheet KiCad files the finding under, by sheet names ("/", "/power/").
+  string sheet_path = 15;
+  // B723, DRC: what each item in `items` is, in the same order (as many as `items`; none from an engine older
+  // than B723, and none for a finding that is not KiCad's DRC). A finding an edit took away
+  // (ApplyResult.resolved_findings, check.resolved_excluded_findings: findings kept since the last full DRC)
+  // shows each item's kind, words, lock and fill_pending as they were when the finding was kept.
+  repeated DrcItem drc_items = 16;
+}
+
+// B723: one item a DRC finding names: what kind of thing it is, KiCad's own words for it, and its lock.
+message DrcItem {
+  // What KiCad's DRC can name. A part's own items carry its refdes in Finding.items: a pad, a text and a
+  // drawing of a part are told from the board's by that.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;              // the board no longer has the item (only its ID is known)
+    KIND_PAD = 1;
+    KIND_TRACK = 2;                    // a straight track segment
+    KIND_ARC_TRACK = 3;
+    KIND_VIA = 4;
+    KIND_ZONE = 5;                     // a zone that is no rule area and no teardrop: a copper pour, mostly
+    KIND_TEARDROP = 6;
+    KIND_RULE_AREA = 7;                // a keepout or rule area
+    KIND_FOOTPRINT = 8;                // the part itself (its courtyard, its library check, ...)
+    KIND_REFERENCE_TEXT = 9;           // a part's reference field ("R1")
+    KIND_VALUE_TEXT = 10;              // a part's value field ("10k")
+    KIND_FOOTPRINT_TEXT = 11;          // another field, text, text box or table cell of a part
+    KIND_BOARD_TEXT = 12;              // a text, text box or table cell of the board
+    KIND_GRAPHIC_SHAPE = 13;           // a line, arc, circle, rectangle or polygon (a part's or the board's)
+    KIND_BOARD_EDGE = 14;              // a shape on Edge.Cuts, a part's too, or the board's outline
+    KIND_DIMENSION = 15;
+    // B848: any other item KiCad's DRC can name: a table as a whole (its cells are text), a drill chart or a
+    // stackup table, a barcode, a target, a reference image, a group, a generator, a point
+    KIND_OTHER = 16;
+  }
+  Kind kind = 1;
+  // KiCad's own words for the item, as its DRC report prints them ("Pad 4 [GND] of U3 on F.Cu", "Zone [GND] on
+  // F.Cu, priority 1"), lengths in mm; KiCad writes the net names in it as people read them ("U4-RXD2/RMIISEL").
+  string description = 2;
+  bool locked = 3;                     // KiCad's lock: the item's own or its group's (a pad: also its part's)
+  // Only for a zone (KIND_ZONE, KIND_TEARDROP, a part's zone too): its fill was made for a placement from before
+  // a part moved, and waits for a refill (CheckReport.pours says since when). The same rule the scoped DRC uses
+  // to set such findings apart ("pending refill"). False at open: the fills as the file saved them count as
+  // fresh. False once a route or a refill made the fills again.
+  bool fill_pending = 4;
+}
+
+// M8b-T8: one item of a schematic an ERC finding names.
+message SchItem {
+  // "pin" (ref, pin), "symbol" (ref), "field" (ref of its symbol, text: the field's name), "label" (text),
+  // "sheet_pin" (text, sheet_name), "sheet" (sheet_name), "other" (only its place: a wire, a junction, ...).
+  string kind = 1;
+  string ref = 2;                      // "R1"
+  string pin = 3;                      // the pin's number, "2"
+  string text = 4;
+  string sheet_name = 5;
+  Vec2 location = 6;                   // on its sheet, nm
+  string description = 7;              // KiCad's own words for the item
+  string uuid = 8;                     // KiCad's ID of the item
+}
+
+// ═══════════════════════════ Sessions & branches ═══════════════════════════
+
+message OpenSessionRequest {
+  oneof from {
+    string kicad_project_path = 1;     // a .kicad_pcb path; its project is found next to it
+    NewDesign new_design = 2;
+    // M8b-T8: a schematic session (ADR-0030: the engine starts one schematic worker for it). A new, empty
+    // project drawn from nothing by ApplySchematic; or a KiCad project opened read only (its root .kicad_sch, its
+    // .kicad_pro or its folder, inside the board root as a board is): it takes no ApplySchematic and no Undo in
+    // M8b-1 (READ_ONLY_PROJECT), but RunErc, Query.sheet, Render and Export work. A schematic session answers
+    // only the schematic RPCs, Undo, GetJournal, GetSessionInfo, CloseSession, Query.sheet, Render
+    // (VIEW_SCHEMATIC) and Export ("kicad"); a board RPC on it, or a schematic one on a board session, is
+    // FAILED_PRECONDITION with WRONG_SESSION_KIND. fab and a seed other than 0 are refused (UNSUPPORTED_FIELD,
+    // UNSUPPORTED_SEED).
+    NewSchematic new_schematic = 6;
+    string schematic_project_path = 7;
+  }
+  uint64 seed = 3;
+  string pin_engine_version = 4;
+  FabProfile fab = 5;                  // task 13: factory rules used by checks + exports
+}
+
+// M8b-T8: a new, empty schematic project.
+message NewSchematic {
+  // The name its files get in Export ("<name>.kicad_sch", "<name>.kicad_pro"): letters, digits, '-', '_' and
+  // '.', at most 64, not starting with '.'; empty: "perfboard". Inside the session the files are always named
+  // "perfboard" (the journal replays to the same bytes whatever the name).
+  string name = 1;
+}
+
+message NewDesign {
+  string name = 1;
+  int32 copper_layers = 2;             // task 13
+  string stackup_preset = 3;           // "jlc_4l_1.6mm_jlc04161h_7628"
+}
+
+message FabProfile {
+  string name = 1;                     // "jlcpcb_standard_4l_assembly"
+  int64 min_track_nm = 2;
+  int64 min_clearance_nm = 3;
+  int64 min_drill_nm = 4;
+  int64 min_annular_ring_nm = 5;
+  int64 min_part_spacing_nm = 6;       // assembly (task 26)
+  repeated string assembly_capabilities = 7;  // "smt_top", "smt_both", "tht"
+  map<string, string> extra = 10;
+}
+
+message SessionInfo {
+  string session_id = 1;
+  string main_branch_id = 2;
+  uint64 revision = 3;
+  string engine_version = 4;
+  DesignMetrics metrics = 5;
+  uint64 journal_entries = 6;
+  uint64 journal_bytes = 7;            // an estimate from the entry sizes
+  // The board at the head (D1-T17d): every layer the board has turned on, in KiCad's layer order.
+  repeated BoardLayer layers = 8;
+  int32 copper_layer_count = 9;
+  // The board outline alone (no parts, no margin): its box and the area inside it (cut-outs left out).
+  // Unset when the board has no closed outline.
+  optional Box2 outline_box = 10;
+  optional double outline_area_mm2 = 11;
+  // Only when GetSessionInfoRequest.with_fingerprint asked for it.
+  optional BoardHashes hashes = 12;
+  // L1-T4: facts of the board as it was opened, read once at open: the same in every SessionInfo of the session.
+  // The MCP adapter warns on them at open (docs/design/mcp-tools.md). Unset from an engine older than L1-T4.
+  optional OpenFacts open_facts = 13;
+  // M8b-T8: a board or a schematic session. A schematic session's SessionInfo has session_id, main_branch_id,
+  // revision, engine_version, journal_entries, kind and is_read_only; the board fields are empty.
+  SessionKind kind = 14;
+  bool is_read_only = 15;              // a schematic project opened read only (M8b-1)
+  // L1-T10 (B667): what this engine is, and which board files it reads and writes: the same in every SessionInfo
+  // of an engine, a board's or a schematic's. `perfboard-engine --version` prints the same facts. Unset from an
+  // engine older than L1-T10.
+  EngineFacts engine_facts = 16;
+}
+
+// L1-T10 (B667): the engine's own facts, from the build and from its KiCad.
+message EngineFacts {
+  string version = 1;                  // perfboard's version label: "0.1.0"
+  string engine_commit = 2;            // the commit the engine was built from (short)
+  string kicad_version = 3;            // the KiCad it is built on, by name: "KiCad nightly 10.99.0"
+  string kicad_commit = 4;             // that KiCad's commit (short)
+  int32 newest_board_file_version = 5; // the newest board file version it reads (and the one it writes): 20261031
+  // The older KiCad releases Export can write a board for (ExportRequest.kicad_target), newest first.
+  repeated KicadRelease export_releases = 6;
+  string source_address = 7;           // where the source of this build is published; a plain sentence until
+                                       // that is decided
+}
+
+// L1-T10: an older KiCad release Export can write a board for, from KiCad's own list.
+message KicadRelease {
+  string name = 1;                     // "KiCad 9.0"
+  string id = 2;                       // "9.0": what ExportRequest.kicad_target takes
+  int32 board_file_version = 3;        // the newest board file version it reads: 20241229
+}
+
+// M8b-T8: what a session holds.
+enum SessionKind {
+  SESSION_KIND_UNSPECIFIED = 0;        // an engine older than M8b-T8: a board
+  SESSION_KIND_BOARD = 1;
+  SESSION_KIND_SCHEMATIC = 2;
+}
+
+// What the board as opened came with, and what it asks for that perfboard doesn't do (L1-T4).
+message OpenFacts {
+  // B484: the project file the engine loaded beside the board (its file name, "<board>.kicad_pro"); empty when
+  // there was none, or it didn't read: then KiCad's default settings were used.
+  string project_file = 1;
+  // The custom rules file beside the board (its file name, "<board>.kicad_dru"); empty when there is none.
+  string rules_file = 2;
+  // Whether KiCad's DRC read the rules file (false: its DRC runs without the board's custom rules).
+  bool is_rules_file_read = 3;
+  // The board's own pair and length rules, as KiCad keeps them: the rules file's first (in its order), then the
+  // net classes' (by name).
+  repeated PairLengthRule pair_length_rules = 4;
+  // The parts with a grid of pads under their body (BGA-class; the rule: docs/design/mcp-tools.md), in the
+  // natural order of their unique names.
+  repeated GridPart grid_parts = 5;
+  // B613: pairs of copper pours whose fill order perfboard chose at load, in the board's zone order.
+  repeated PourTie pour_ties = 6;
+  // Set when the engine could not read these facts (then every field above is empty). The board opened anyway:
+  // treat it as outside what perfboard is made for. `code` is OPEN_FACTS_FAILED.
+  optional ErrorInfo read_error = 7;
+  // L1-F3 (B612): the parts, tracks, arcs and vias whose ID another item of the board has too, or that have the
+  // all-zero ID (KiCad's "no item"): the parts in the board's order, then the tracks, arcs and vias in the
+  // board's order. The engine finds items by their ID to change, undo, check and record an edit, so on such a
+  // board it refuses every change, a dry run too (SHARED_ITEM_IDS, nothing changed); views, DRC, pictures and
+  // exports still work. A board where two parts share an ID is not opened at all (OpenSession). KiCad's PCB
+  // editor gives repeated IDs new ones when it opens a board (as its Tools > Repair Board does), so a board saved
+  // there after it was opened has no shared ID; its repair keeps the first of the items with one ID, so one item
+  // with the all-zero ID can stay. Empty when read_error is set, and on a board where every such item has an ID
+  // of its own.
+  repeated SharedIdItem shared_id_items = 8;
+  // B848: the nets whose name reads like another net's once unescaped by KiCad's UnescapeString
+  // ("/A{slash}B" and "/A/B" both read "/A/B"; also a name whose readable form is another net's name as KiCad
+  // keeps it), in KiCad's form, in the board's net order. Set even when read_error is. A request may name a net
+  // in KiCad's form or as KiCad shows it; the shown form of such a name is refused when no net has exactly that
+  // name and two or more read so (AMBIGUOUS_NET, both named in KiCad's form), and KiCad's form always works. A
+  // client that shows names unescaped keeps these in KiCad's form. Empty on most boards, and from an engine
+  // older than B848.
+  repeated string read_alike_nets = 9;
+}
+
+// A part, track, arc or via whose ID is not its own (L1-F3, B612).
+message SharedIdItem {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_PART = 1;                   // a footprint
+    KIND_TRACK = 2;
+    KIND_ARC = 3;
+    KIND_VIA = 4;
+  }
+  Kind kind = 1;
+  string id = 2;                     // its ID as KiCad reads it (UUID text; a KiCad 5 "(tstamp 5F000010)" reads
+                                     // as 00000000-0000-0000-0000-00005f000010)
+  string name = 3;                   // a part's refdes; a track's, arc's or via's net (empty: no net)
+  bool is_zero_id = 4;               // the all-zero ID; else another item of the board has the same ID
+}
+
+// One pair or length rule of the board's own (L1-T4).
+message PairLengthRule {
+  // Where KiCad keeps it.
+  enum Source {
+    SOURCE_UNSPECIFIED = 0;
+    SOURCE_RULES_FILE = 1;           // a rule of the board's custom rules file (.kicad_dru)
+    SOURCE_NET_CLASS = 2;            // a net class (the project's, or a KiCad 5 board's own)
+  }
+  Source source = 1;
+  string name = 2;                   // the rule's name, or the net class's
+  // A rule: the kinds of its pair and length constraints, by KiCad's keywords ("length", "skew",
+  // "diff_pair_gap", "diff_pair_uncoupled", "net_chain_length", "stub_length"), each once, in that order.
+  // A net class: what it sets for its pairs away from KiCad's defaults ("diff_pair_width", "diff_pair_gap"),
+  // and "tuning_profile" when it names one.
+  repeated string kinds = 3;
+  // A net class: the values behind `kinds` (0 or empty when not among them).
+  int64 diff_pair_width_nm = 4;
+  int64 diff_pair_gap_nm = 5;
+  string tuning_profile = 6;
+  // A net class: its pairs of nets by KiCad's own pair rule (DRC_ENGINE::IsNetADiffPair: names ending "+" and
+  // "-", or "P" and "N"), each "<positive net> / <negative net>", sorted. Empty for a rule.
+  repeated string pairs = 7;
+}
+
+// A part with a grid of pads under its body (L1-T4: BGA-class).
+message GridPart {
+  string part = 1;                   // its unique name, as the views give it
+  uint32 pads = 2;                   // all its pads
+  uint32 pads_under = 3;             // its surface pads under the body, in line with other pads on all four sides
+  uint32 nets_under = 4;             // the different nets of those (pads with no net left out)
+}
+
+// Two copper pours of different nets on one layer, with the same priority, that overlap or come within their
+// clearance of each other (as KiCad's fill knocks one out of the other), where at least one of them had no ID of
+// its own in the file (KiCad 5's "(tstamp 0)"), or shared another's, and got one at load (B601, B613). KiCad's fill lets the one with the larger
+// ID go first, so the IDs perfboard gave, not the designer, decide which keeps clear of the other.
+message PourTie {
+  string first_net = 1;              // the net of the pour filled first
+  string second_net = 2;             // the net of the pour that keeps clear of it
+  string layer = 3;                  // the board's name for the layer
+}
+
+// One layer of the board (D1-T17d).
+message BoardLayer {
+  int32 number = 1;                    // KiCad's layer number (PCB_LAYER_ID: 0 top copper, 2 bottom copper, ...)
+  string name = 2;                     // the board's own name for it ("top_cu", "Top Layer", "F.Cu", ...)
+  bool is_copper = 3;
+  bool is_used = 4;                    // anything on the board is drawn on it: a track, via, pad, zone,
+                                       // drawing or visible text, a footprint's included
+}
+
+// The board at the head, as KiCad's file writer would write it (D1-T17d, ADR-0012). Both hash the same text:
+// the board as KiCad writes it, from memory, not a file on disk. A board saved and loaded again gives
+// another text (KiCad loads tracks in reverse order, BACKLOG B147), so compare boards of one session, or
+// files by their own hash. If the board's "embed fonts" setting is on, the text depends on the fonts the
+// engine's machine has.
+message BoardHashes {
+  uint64 fingerprint = 1;              // FNV-1a 64-bit of the text: fast, not a security hash; the same value
+                                       // as the journal's head_fingerprint.hash
+  int64 text_bytes = 2;                // the text's length
+  string sha256 = 3;                   // SHA-256 of the same text, lower-case hex
+}
+
+message JournalBlob {
+  bytes journal_json = 1;              // exactly the journal line `perfboard-engine run` prints
+}
+
+enum BranchKind {
+  BRANCH_KIND_UNSPECIFIED = 0;
+  BRANCH_KIND_CHECKPOINT = 1;                      // T2: same process, journal checkpoint
+  BRANCH_KIND_PROCESS = 2;                         // T3: forked/serialized worker, runs in parallel
+}
+
+message CreateBranchRequest {
+  BranchRef from = 1;
+  uint64 at_revision = 2;              // 0 = head
+  BranchKind kind = 3;
+  string label = 4;                    // "smallest", "best_rf", "cheapest"
+}
+
+message BranchInfo {
+  BranchRef ref = 1;
+  string label = 2;
+  uint64 revision = 3;
+  BranchKind kind = 4;
+  DesignMetrics metrics = 5;
+}
+message ListBranchesResponse { repeated BranchInfo branches = 1; }
+
+message UndoRequest {
+  BranchRef branch = 1;
+  uint64 to_revision = 2;
+  string intent = 3;                           // M3-T4, as in the journal
+  // M5-T9: scoped_drc checks the undo as Apply checks an edit (ApplyResult.check). refill_zones (refill with
+  // an Apply of its own, M5-T10) and render_thumbnail answer UNSUPPORTED_CHECK; ratsnest is always updated.
+  // An undo puts back the copper pours' fills of the revision it goes back to (zones inside parts too).
+  CheckPolicy checks = 4;
+}
+message TagRevisionRequest { BranchRef branch = 1; uint64 revision = 2; string tag = 3; string notes = 4; }
+
+message DiffRevisionsRequest {
+  BranchRef a = 1; uint64 a_revision = 2;     // or a tag via a_tag
+  BranchRef b = 3; uint64 b_revision = 4;
+  string a_tag = 5; string b_tag = 6;
+  bool include_images = 7;                    // side-by-side renders of changed areas
+}
+
+message DesignDiff {
+  repeated string added = 1;
+  repeated string removed = 2;
+  repeated string modified = 3;
+  repeated string nets_changed = 4;
+  repeated Decision reasons = 5;              // why each change was made (from the journal)
+  repeated bytes images = 6;
+  string summary = 7;                         // "moved 6 parts, routed 14 connections, swapped U4"
+}
+
+// ════════════════════════════ Library (task 6) ════════════════════════════
+
+// Package dimensions as extracted from the manufacturer drawing by the harness
+// (perfboard_tools.Datasheets), with sources. The engine checks the footprint against them.
+message PackageSpec {
+  string package_name = 1;             // "QFN-32-1EP_5x5mm_P0.5mm"
+  int32 pin_count = 2;
+  double pitch_mm = 3;
+  double body_x_mm = 4;
+  double body_y_mm = 5;
+  double lead_width_mm = 6;
+  double lead_length_mm = 7;
+  double exposed_pad_x_mm = 8;
+  double exposed_pad_y_mm = 9;
+  string pin1_location = 10;           // "top_left"
+  double height_max_mm = 11;
+  repeated Source sources = 12;
+}
+
+message VerifyFootprintRequest {
+  string footprint_lib_id = 1;         // "Package_DFN_QFN:QFN-32-1EP_5x5mm_P0.5mm"
+  string symbol_lib_id = 2;            // also check symbol pin ↔ pad numbering
+  string mpn = 3;                      // manufacturer part number
+  PackageSpec spec = 4;
+}
+
+message FootprintCheck {
+  string mpn = 1;
+  string footprint = 2;
+  bool verified = 3;
+  repeated Finding mismatches = 4;     // pad size, pitch, pin 1, pin count, symbol↔pad map
+  repeated Source sources = 5;
+}
+
+message GenerateFootprintRequest {
+  PackageSpec spec = 1;
+  string density = 2;                  // IPC-7351 level: "least", "nominal", "most"
+  string output_lib = 3;
+}
+message GenerateFootprintResponse { string footprint_lib_id = 1; FootprintCheck check = 2; }
+
+// ══════════════════════════ Schematic (tasks 9–11) ══════════════════════════
+
+message SchematicTransaction {
+  BranchRef branch = 1;
+  optional uint64 expect_revision = 2; // unset: don't check; 0 is revision 0
+  reserved 3;
+  reserved "atomic";                   // M3: replaced by allow_partial (unset was the unsafe default)
+  bool dry_run = 4;
+  bool run_erc = 5;                    // return ERC delta
+  bool allow_partial = 6;              // false (the default): all-or-nothing
+  repeated SchOp ops = 10;
+  string intent = 11;
+}
+
+message SchOp {
+  string op_id = 1;
+  string rationale = 2;
+  repeated Source sources = 3;
+  oneof kind {
+    AddSheet add_sheet = 10;                   // one sheet per block
+    AddBlock add_block = 11;                   // instantiate a verified circuit block (task 7 output)
+    AddSymbol add_symbol = 12;
+    SetFields set_fields = 13;                 // value, MPN, footprint, DNP
+    Connect connect = 14;                      // pin(s) ↔ net
+    Disconnect disconnect = 15;
+    NameNet name_net = 16;
+    MarkNoConnect mark_no_connect = 17;
+    AddSchTestPoint add_test_point = 18;       // task 11
+    RemoveSymbol remove_symbol = 19;
+  }
+}
+
+message AddSheet { string name = 1; string parent = 2; }
+
+// A block is a pre-verified sub-circuit from the block library (harness owns the library;
+// it sends the resolved block here as a KiCad schematic fragment + parameter values).
+message AddBlock {
+  string instance_name = 1;            // "buck_3v3"
+  string sheet = 2;
+  string block_id = 3;                 // "tps62840_buck@1.2"
+  bytes kicad_sch_fragment = 4;        // resolved sub-circuit
+  map<string, string> params = 5;      // {"vout":"3.3", "iout_max":"0.75"}
+  map<string, string> port_nets = 6;   // block port → top-level net
+}
+
+message AddSymbol {
+  string refdes_prefix = 1;            // "C" → engine assigns C12
+  // A symbol a symbol_text of an earlier op (or transaction) of the session gave, by its name ("Device:R"). The
+  // engine has no symbol library of its own (Q62 a): a name it hasn't been given is refused.
+  string symbol_lib_id = 2;
+  string sheet = 3;
+  map<string, string> fields = 4;      // Value, MPN, Footprint...
+  // M8b-T8 (Q62 a): the symbol itself as KiCad writes it, one "(symbol \"Lib:Name\" ...)", checked by KiCad's
+  // own parser; exactly one of symbol_text and symbol_lib_id.
+  string symbol_text = 5;
+  // M8b2-T6a-1b D3: which fields are drawn, as SetFields' shown.
+  map<string, bool> shown = 6;
+}
+// M8b2-T6a-1b D3: shown says which fields are drawn on the sheet, by name ("Value": false, "Val": true), after
+// fields: "Reference" (only true), "Value" or a user field the part has. A field it leaves out keeps its mark;
+// with none: Reference and Value shown, the user's own fields hidden.
+message SetFields { ItemRef symbol = 1; map<string, string> fields = 2; map<string, bool> shown = 3; }
+message PinRef { string refdes = 1; string pin = 2; }
+// M8b2-T4 (Q99): an empty net makes a net with no name (2 or more pins on one sheet, no power pin), or adds pins to one.
+message Connect { repeated PinRef pins = 1; string net = 2; }
+message Disconnect { repeated PinRef pins = 1; }
+message NameNet { string old_name = 1; string new_name = 2; }
+message MarkNoConnect { PinRef pin = 1; }
+message AddSchTestPoint { string net = 1; string label = 2; }
+message RemoveSymbol { ItemRef symbol = 1; }
+
+// M8b2-T8: the re-layout ("tidy the whole sheet"). Each named sheet (a sheet's name, "/" the root page; none:
+// every page; a name given twice counts once) is laid out again at once by the tidy rules: EVERY part on it may
+// move. Sheets not named stay byte for byte; the design does not change. One journal entry of its own, even when
+// nothing moved; one Undo brings the drawing before back. The answer's ApplyResult has one result (op_id "layout")
+// whose note names the sheets and their parts; a page that grew or shrank is a new_findings entry (checker
+// "schematic_layout", type "page_grown" or "page_shrunk", severity INFO). Refused with nothing changed:
+// UNKNOWN_SHEET (the hint lists the sheets), SHEET_FULL (a sheet does not fit A1), READ_ONLY_PROJECT;
+// DRAWING_WOULD_JOIN, PROOF_FAILED and INTERNAL are the engine's own bugs. The engine never calls it by itself.
+message LayoutSchematicRequest { BranchRef branch = 1; repeated string sheets = 2; }  // auto-arrange drawing
+
+// M8b-T8: KiCad's ERC on the schematic at the head, as `kicad-cli sch erc --severity-all` runs it, in the worker.
+// The CheckReport: findings (checker "erc", KiCad's type keys, sch_items, sheet_path), errors and warnings, counts
+// (each type with errors and warnings apart), the project's exclusions apart (excluded_findings, excluded_counts),
+// board_disabled_rules: the checks the project switches off; types_not_checked and engine_skipped_rules: the
+// checks the worker can't run as kicad-cli does (NEEDS_FOOTPRINTS, each with why); disabled_rules: both lists,
+// as for DRC; checked_types and scope stay empty. fail_on_disabled_rules: FAILED_PRECONDITION, RULES_DISABLED
+// when disabled_rules is not empty.
+message RunErcRequest { BranchRef branch = 1; bool fail_on_disabled_rules = 2; }
+
+// ═══════════════════ Simulation & calculators (tasks 8, 13, 14) ═══════════════════
+
+message SimRequest {
+  BranchRef branch = 1;
+  repeated string sheets_or_blocks = 2;      // simulate a part of the schematic
+  oneof analysis {
+    string op = 10;                          // operating point
+    Transient transient = 11;
+    AcSweep ac = 12;
+  }
+  MonteCarlo monte_carlo = 20;               // tolerance analysis (optional)
+  repeated Measurement measurements = 21;    // what to extract
+}
+message Transient { double stop_s = 1; double step_s = 2; }
+message AcSweep { double f_start_hz = 1; double f_stop_hz = 2; int32 points_per_decade = 3; }
+message MonteCarlo { int32 runs = 1; bool use_part_tolerances = 2; }
+message Measurement { string name = 1; string expression = 2; double min_ok = 3; double max_ok = 4; }
+
+message SimResult {
+  bool converged = 1;
+  map<string, MeasuredStat> measurements = 2;   // per measurement: nominal + spread
+  repeated Finding out_of_spec = 3;
+  bytes plot_png = 4;
+}
+message MeasuredStat { double nominal = 1; double min = 2; double max = 3; bool pass = 4; }
+
+enum CalcKind {
+  CALC_KIND_UNSPECIFIED = 0;
+  CALC_KIND_IMPEDANCE = 1;          // task 13: width/gap for target Z on a stackup
+  CALC_KIND_TRACK_WIDTH = 2;        // task 14: current + temp rise → width, or width → rise (SK)
+  CALC_KIND_VIA_CURRENT = 3;        // task 19
+  CALC_KIND_VOLTAGE_DIVIDER = 4;    // task 8
+  CALC_KIND_RC_FILTER = 5;          // task 8
+  CALC_KIND_CLEARANCE_VOLTAGE = 6;  // task 14: voltage → min spacing
+  CALC_KIND_CRYSTAL_LOAD = 7;       // SK: ST AN2867 §3.3
+  CALC_KIND_REGULATOR_HEAT = 8;     // SK: TI SBVA027 (linear); LM26420, SNVA951 (switching)
+  CALC_KIND_AVERAGE_CURRENT = 9;    // SK: TI SWRA478D §6.3.3
+  CALC_KIND_POWER_BUDGET = 10;      // SK: per rail and mode, through regulators
+  CALC_KIND_BATTERY_LIFE = 11;      // SK: TI SWRA478D Eq. 5
+}
+// A calculation (SK, ADR-0018; docs/design/calculators.md). Set exactly one `calculation`, the typed form: each input
+// is a CitedNumber or CitedLength, refused unless its source has a kind (one of Source.kind's list), a title and a
+// locator (SOURCE_MISSING). The old form (`kind`, `inputs`, `stackup_preset`) carries no sources: refused, with
+// SOURCE_MISSING for a kind that has a typed message and NOT_IMPLEMENTED for one that doesn't. Needs no session and
+// never waits for a board; the same request gives the same reply, byte for byte, in any engine of the same build.
+message CalculateRequest {
+  CalcKind kind = 1;                   // the old form (refused); with a `calculation`, unset or its own kind
+  map<string, double> inputs = 2;      // the old form (refused)
+  string stackup_preset = 3;           // the old form (refused)
+  oneof calculation {
+    CrystalLoadRequest crystal_load = 10;
+    RegulatorHeatRequest regulator_heat = 11;
+    AverageCurrentRequest average_current = 12;
+    PowerBudgetRequest power_budget = 13;
+    BatteryLifeRequest battery_life = 14;
+    TrackWidthRequest track_width = 15;
+  }
+}
+message CalculateResponse {
+  map<string, double> outputs = 1;     // the old form's (empty for a typed calculation: `result` holds the numbers)
+  Source method = 2;                   // the first of method_sources
+  repeated string warnings = 3;        // what the sources warn about, and what this answer leaves out
+  // "sha256:" and a digest of the method version and the typed calculation (`kind` left out): opaque (its bytes
+  // may change between builds), the same for the same calculation in one build. Cite a result with it; the engine keeps no runs, so to check a
+  // result again keep its request and run it again.
+  string calc_id = 4;
+  string method_version = 5;           // e.g. "crystal_load/1": a changed method gets a new number
+  repeated CalcStep steps = 6;         // the working, in order
+  repeated Source method_sources = 7;  // the documents the method and its worked examples come from
+  repeated CalcInput inputs = 8;       // every input as read, with its unit and source
+  oneof result {
+    CrystalLoadResult crystal_load = 10;
+    RegulatorHeatResult regulator_heat = 11;
+    AverageCurrentResult average_current = 12;
+    PowerBudgetResult power_budget = 13;
+    BatteryLifeResult battery_life = 14;
+    TrackWidthResult track_width = 15;
+  }
+}
+
+// A number and where it came from (SK-T3). A number from a calculator run cites it the same way: kind "calc",
+// title the run's method_version, locator its calc_id.
+message CitedNumber { double value = 1; Source source = 2; }
+// A length, the same way, in integer nanometres (the unit is in `value_nm`, as Vec2's).
+message CitedLength { int64 value_nm = 1; Source source = 2; }
+// An input as the reply echoes it: its path in the request ("power_budget.rails[1V2].efficiency_percent[sleep]":
+// field names, a list item by its name in brackets), value, unit and source. Refusals name inputs the same way.
+message CalcInput { string name = 1; double value = 2; string unit = 3; Source source = 4; }
+// One step of the working: what it gives, the formula as text, its value and unit, and the equation's source.
+message CalcStep { string name = 1; string formula = 2; double value = 3; string unit = 4; Source source = 5; }
+
+// How a regulator makes its output from its input (SK): regulator heat takes linear or switching; a power budget's
+// rail also none (fed straight, the same current).
+enum RegulatorKind {
+  REGULATOR_KIND_UNSPECIFIED = 0;
+  REGULATOR_KIND_NONE = 1;             // a switch or a wire: input current = output current, the same voltage
+  REGULATOR_KIND_LINEAR = 2;           // input current = output current + its own (ground-pin) current
+  REGULATOR_KIND_SWITCHING = 3;        // input power = output power / efficiency
+}
+
+// The two equal capacitors that give a crystal its load (ST AN2867 §3.3): CL = CL1·CL2/(CL1 + CL2) + Cs.
+message CrystalLoadRequest {
+  CitedNumber load_capacitance_pf = 1;   // CL, from the crystal's datasheet
+  CitedNumber stray_capacitance_pf = 2;  // Cs: the microcontroller's pin capacitance plus the board's
+}
+message CrystalLoadResult { double each_capacitor_pf = 1; }
+
+// A regulator's loss and junction temperature. Linear: (Vin − Vout)·Iout + I_GND·Vin (TI SBVA027); switching:
+// Pout·(1/η − 1), less the loss outside the chip (LM26420, SNVA951). Junction = ambient + chip loss × θJA (θJA: how
+// many °C the chip rises above the air per watt it turns into heat).
+message RegulatorHeatRequest {
+  RegulatorKind kind = 1;                // linear or switching
+  CitedNumber input_voltage_v = 2;
+  CitedNumber output_voltage_v = 3;
+  CitedNumber output_current_ma = 4;
+  // An input the kind doesn't use is refused (INVALID_INPUT): ground_current_ma for switching, efficiency_percent and
+  // outside_loss_mw for linear.
+  CitedNumber ground_current_ma = 5;     // linear: its own current (unset: left out, and the answer says so)
+  CitedNumber efficiency_percent = 6;    // switching: at this load and temperature, above 0 and at most 100
+  CitedNumber outside_loss_mw = 7;       // switching: the part of the loss outside the chip, the inductor's (unset: 0)
+  CitedNumber theta_ja_c_per_w = 8;      // junction to air, °C per W
+  CitedNumber ambient_c = 9;
+  CitedNumber max_junction_c = 10;
+}
+message RegulatorHeatResult {
+  double loss_mw = 1;                    // all the regulator's loss
+  double chip_loss_mw = 2;               // the part that heats the chip
+  double junction_c = 3;
+  double margin_c = 4;                   // max_junction_c − junction_c (below 0: too hot)
+  double max_ambient_c = 5;              // the hottest ambient that keeps the junction at max_junction_c
+  double max_theta_ja_c_per_w = 6;       // the largest θJA that keeps it there at this ambient; infinite (proto JSON:
+                                         // "Infinity") when the chip loses nothing
+  optional double max_drop_v = 7;        // linear: the largest Vin − Vout at this current (below 0: even none is
+                                         // cool enough, the regulator's own current alone overheats it)
+  optional double max_output_current_ma = 8;  // linear: the largest current at this Vin − Vout (below 0: even none);
+                                              // not set when Vin = Vout (the current adds no heat)
+}
+
+// The average current over a cycle of states (TI SWRA478D §6.3.3): Σ current × time / Σ time. A day of modes is a
+// cycle too (each mode's hours as its duration).
+message AverageCurrentRequest {
+  message State {
+    string name = 1;
+    CitedNumber current_ma = 2;
+    CitedNumber duration_ms = 3;
+  }
+  repeated State states = 1;             // 1 to 256, each with a duration above 0, each name once (100 bytes at most)
+}
+message AverageCurrentResult {
+  double average_ma = 1;
+  double peak_ma = 2;
+  double cycle_ms = 3;
+}
+
+// What each rail draws in each mode, through its regulator, back to the battery. Each mode lasts a duration (its
+// share of the time is its duration over all of them, as average_current); a load has a current per mode; a rail is
+// fed by the battery or by another rail.
+message PowerBudgetRequest {
+  message Mode {
+    string name = 1;
+    CitedNumber duration_ms = 2;         // e.g. a day of modes in hours, as ms
+  }
+  // A value for one mode. Each list of them (a rail's or a load's) has at most 32, one per mode.
+  message ModeValue {
+    string mode = 1;
+    CitedNumber value = 2;
+  }
+  message Rail {
+    string name = 1;
+    string fed_by = 2;                   // another rail's name; empty: the battery
+    CitedNumber voltage_v = 3;           // REGULATOR_KIND_NONE: its feed's voltage
+    RegulatorKind regulator = 4;
+    repeated ModeValue ground_current_ma = 5;   // linear only: one per mode, or none (left out, and said so)
+    repeated ModeValue efficiency_percent = 6;  // switching only: one per mode, at that mode's load
+  }
+  message Load {
+    string name = 1;
+    string rail = 2;
+    repeated ModeValue current_ma = 3;   // one per mode
+  }
+  CitedNumber battery_voltage_v = 1;
+  repeated Mode modes = 2;               // 1 to 32; names are case-sensitive, each once (in each list), and at most
+                                         // 100 bytes, as every name and reference here
+  repeated Rail rails = 3;               // 1 to 64
+  repeated Load loads = 4;               // 1 to 256
+}
+message PowerBudgetResult {
+  message RailMode {
+    string rail = 1;
+    string mode = 2;
+    double current_ma = 3;               // the rail's output: its loads and the rails it feeds
+    double power_mw = 4;
+    double regulator_loss_mw = 5;
+  }
+  message BatteryMode {
+    string mode = 1;
+    double current_ma = 2;
+    double power_mw = 3;
+  }
+  repeated RailMode rail_modes = 1;      // rails in the request's order, modes in theirs
+  repeated BatteryMode battery = 2;      // what the battery gives in each mode
+  double battery_average_ma = 3;         // over the modes' durations: battery_life's input (cite this run's calc_id)
+  double battery_peak_ma = 4;            // the largest mode's
+}
+
+// How long a battery lasts (TI SWRA478D Eq. 5): capacity / average current. Self-discharge is not in it yet.
+message BatteryLifeRequest {
+  CitedNumber capacity_mah = 1;          // at the load and temperature it will see (cold and pulses lower it)
+  CitedNumber average_current_ma = 2;    // e.g. a power_budget or average_current run (source kind "calc")
+}
+message BatteryLifeResult {
+  double life_h = 1;
+  double life_days = 2;
+  double life_years = 3;                 // of 365 days
+}
+
+// A track's width for a current and temperature rise, or its rise at a width: Brooks and Adam's fit of IPC-2152's
+// charts (2015). Outer layers at any copper thickness; inner layers at 2 oz only (others: UNSUPPORTED_CASE).
+message TrackWidthRequest {
+  enum Layer {
+    LAYER_UNSPECIFIED = 0;
+    LAYER_OUTER = 1;
+    LAYER_INNER = 2;
+  }
+  Layer layer = 1;
+  CitedNumber current_ma = 2;
+  CitedLength copper_thickness = 3;      // e.g. the fab's 2 oz (Brooks and Adam's calculator uses 1.35 mil per oz)
+  oneof given {                          // neither set: refused, naming track_width.given
+    CitedNumber temperature_rise_c = 4;  // gives the width
+    CitedLength width = 5;               // gives the temperature rise
+  }
+}
+message TrackWidthResult {
+  int64 width_nm = 1;                    // rounded up to the next nm, at least 1; the given width when one was given
+  double temperature_rise_c = 2;         // the given rise when one was given
+}
+
+// ═══════════════════ Schematic → board sync (tasks 24, 31) ═══════════════════
+
+message SyncSchematicToBoardRequest {
+  BranchRef branch = 1;
+  bool dry_run = 2;                    // show what would change
+  bool place_new_parts_in_regions = 3; // drop new parts into their block's region
+}
+message SyncSchematicToBoardResponse {
+  ApplyResult apply = 1;
+  repeated string parts_added = 2;
+  repeated string parts_removed = 3;
+  repeated string footprints_changed = 4;
+  repeated string nets_changed = 5;
+  bool in_sync = 6;                    // schematic and board match exactly
+}
+
+// ═════════════════════════ Board setup (task 12) ═════════════════════════
+
+message ImportMechanicalRequest {
+  BranchRef branch = 1;
+  bytes file = 2;                      // STEP or DXF of the enclosure / board sketch
+  string format = 3;                   // "step", "dxf"
+  bool set_outline = 4;
+  bool add_mounting_holes = 5;
+  bool add_height_zones = 6;           // max component height per area
+  repeated ConnectorCutout cutouts = 7;
+}
+message ConnectorCutout { string refdes = 1; Edge edge = 2; Vec2 position = 3; }
+
+// ══════════════════════ Board transactions (tasks 14–19, 23) ══════════════════════
+
+message Transaction {
+  BranchRef branch = 1;
+  optional uint64 expect_revision = 2; // unset: don't check; 0 is revision 0
+  reserved 3;
+  reserved "atomic";                   // M3: replaced by allow_partial (unset was the unsafe default)
+  bool dry_run = 4;                    // refused too on a board with shared IDs (SHARED_ITEM_IDS, L1-F3)
+  CheckPolicy checks = 5;
+  bool allow_partial = 6;              // false (the default): all-or-nothing
+  repeated Op ops = 10;                // M5-T10: may be empty with checks.refill_zones (a refill alone)
+  string intent = 11;
+}
+
+message CheckPolicy {
+  bool ratsnest = 1;
+  bool scoped_drc = 2;
+  // M5-T10: refill every copper pour after the ops (or alone, with no ops), as its own journal revision, so an
+  // undo can step over it (ApplyResult.refill). With allow_partial it is made even when every op was refused
+  // (then as a refill alone); an all-or-nothing transaction that refuses an op does nothing at all. Not with
+  // dry_run (UNSUPPORTED_CHECK). Refused, nothing
+  // changed, when two pours can't be put in an order (ZONES_TIED: same priority and same ID, B601). After it
+  // the pours are fresh, and the findings an edit's check compares with are reset: run RunDrc (full) to see
+  // the pours' findings (a scoped DRC never looks at pours) and to start them again.
+  bool refill_zones = 3;
+  bool render_thumbnail = 4;
+}
+
+message Op {
+  string op_id = 1;
+  string rationale = 2;
+  repeated Source sources = 3;
+  oneof kind {
+    // Floorplan (task 15)
+    DefineRegion define_region = 10;
+    AssignToRegion assign_to_region = 11;
+    // Placement (task 16)
+    PlaceAt place_at = 20;
+    PlaceRelative place_relative = 21;
+    PlaceOnEdge place_on_edge = 22;
+    Rotate rotate = 23;
+    Flip flip = 24;
+    Lock lock = 25;
+    // Rules & constraints (task 14)
+    AddConstraint add_constraint = 30;
+    RemoveConstraint remove_constraint = 31;
+    SetNetClass set_net_class = 32;
+    AddKeepout add_keepout = 33;
+    // Board setup (tasks 12, 13)
+    SetOutline set_outline = 40;
+    SetStackup set_stackup = 41;
+    AddMountingHole add_mounting_hole = 42;
+    // Routing (tasks 18, 20)
+    RouteConnection route_connection = 50;
+    RouteDiffPair route_diff_pair = 51;
+    TuneLength tune_length = 52;
+    AddVia add_via = 53;
+    DeleteRouting delete_routing = 54;
+    // Power & ground (tasks 19, 21)
+    AddZone add_zone = 60;
+    AddPlane add_plane = 61;
+    AddStitching add_stitching = 62;
+    // Test & finishing (tasks 11, 23)
+    AddTestPoint add_test_point = 70;
+    AddFiducials add_fiducials = 71;
+    PlaceLabel place_label = 72;
+    // Escape hatch
+    RawKicadItems raw = 90;
+  }
+}
+
+// Floorplan
+message DefineRegion {
+  string name = 1;                     // "power", "rf", "digital", "analog"
+  Polygon area = 2;
+  Side side = 3;
+  string purpose = 4;                  // "noisy", "sensitive", "hot", "rf"
+}
+message AssignToRegion { ItemRef items = 1; string region = 2; }   // group or refdes
+
+// Placement
+// PlaceAt sets an absolute angle; Rotate turns BY the angle, about the anchor (user decision M2-Q8).
+message PlaceAt { ItemRef item = 1; Vec2 position = 2; int32 rotation_ddeg = 3; Side side = 4; }
+message Rotate { ItemRef item = 1; int32 rotation_ddeg = 2; }
+message Flip { ItemRef item = 1; }
+message Lock { ItemRef item = 1; bool locked = 2; }
+
+enum Relation {
+  RELATION_UNSPECIFIED = 0;
+  RELATION_NEAR = 1;
+  RELATION_LEFT_OF = 2; RELATION_RIGHT_OF = 3; RELATION_ABOVE = 4; RELATION_BELOW = 5;
+  RELATION_ALIGNED_X = 6; RELATION_ALIGNED_Y = 7;
+  RELATION_SAME_ORIENTATION = 8;
+}
+message PlaceRelative {
+  ItemRef item = 1;
+  ItemRef anchor = 2;
+  string anchor_pin = 3;
+  Relation relation = 4;
+  int64 max_distance_nm = 5;
+  bool solve = 6;                      // engine picks the exact legal position
+}
+
+enum Edge { EDGE_UNSPECIFIED = 0; EDGE_LEFT = 1; EDGE_RIGHT = 2; EDGE_TOP = 3; EDGE_BOTTOM = 4; }
+// A part pinned to one side of the board's real outline (D1-T6; a placement job's edge rule, D1-T7/T8).
+message PlaceOnEdge {
+  ItemRef item = 1;
+  Edge edge = 2;                       // EDGE_UNSPECIFIED: refused (INVALID_JOB)
+  int64 overhang_nm = 3;               // how far its courtyard may stick out past the edge; >= 0
+  reserved 4;                          // was `float position_along` (never built): a float can't hold the place exactly
+  // Where along the side, 0 to 1 over the places the part fits: 0 puts it at the side's start (the left end
+  // of the top and bottom sides, the top end of the left and right), 1 at its end. Unset: anywhere it fits.
+  optional double position_along = 5;
+  optional int32 rotation_ddeg = 6;    // the angle the search gives it and keeps (user, 2026-10-22); unset: as placed
+}
+
+// Rules & constraints
+message AddConstraint { Constraint constraint = 1; }
+message RemoveConstraint { string constraint_id = 1; }
+
+message Constraint {
+  string id = 1;
+  oneof kind {
+    DiffPairConstraint diff_pair = 10;
+    LengthMatch length_match = 11;
+    MaxLoopArea max_loop_area = 12;
+    KeepTogether keep_together = 13;
+    ClearanceOverride clearance = 14;
+    CurrentCapacity current = 15;
+    RfKeepout rf_keepout = 16;
+    MaxLength max_length = 17;
+    NoPlaneGapCrossing no_plane_gap_crossing = 18;   // task 21
+    MaxHeight max_height = 19;                       // task 12
+    ThermalLimit thermal = 20;                       // task 22
+  }
+}
+message DiffPairConstraint { string net_p = 1; string net_n = 2; double impedance_ohm = 3; int64 max_skew_nm = 4; }
+message LengthMatch { repeated string nets = 1; int64 tolerance_nm = 2; }
+message MaxLoopArea { repeated string nets = 1; double max_area_mm2 = 2; }
+message KeepTogether { repeated ItemRef items = 1; double max_span_mm = 2; }
+message ClearanceOverride { ItemRef a = 1; ItemRef b = 2; int64 min_clearance_nm = 3; }
+message CurrentCapacity { string net = 1; double amps = 2; double max_temp_rise_c = 3; }
+message RfKeepout { ItemRef antenna = 1; Polygon area = 2; repeated int32 layers = 3; }
+message MaxLength { string net = 1; int64 max_nm = 2; }
+message NoPlaneGapCrossing { repeated string nets = 1; }
+message MaxHeight { Polygon area = 1; double max_height_mm = 2; }
+message ThermalLimit { ItemRef item = 1; double max_temp_c = 2; double power_w = 3; }
+
+message SetNetClass { repeated string nets = 1; string net_class = 2; }
+message AddKeepout { Polygon area = 1; repeated int32 layers = 2; bool no_tracks = 3; bool no_vias = 4; bool no_footprints = 5; bool no_pours = 6; }
+
+// Board setup
+message SetOutline { Polygon outline = 1; }
+message SetStackup { string preset = 1; }
+message AddMountingHole { Vec2 position = 1; int64 drill_nm = 2; bool plated = 3; string net = 4; }
+
+// Routing
+message RouteConnection {
+  ItemRef from = 1; string from_pin = 2;
+  ItemRef to = 3;   string to_pin = 4;
+  repeated Vec2 waypoints = 5;
+  repeated int32 allowed_layers = 6;
+  int64 width_nm = 7;                  // 0 = from net class / constraints
+}
+message RouteDiffPair { string net_p = 1; string net_n = 2; repeated Vec2 waypoints = 3; repeated int32 allowed_layers = 4; }
+message TuneLength { repeated string nets = 1; int64 target_nm = 2; int64 tolerance_nm = 3; }   // meanders (KiCad PNS meander placer)
+message AddVia { Vec2 position = 1; string net = 2; int32 layer_from = 3; int32 layer_to = 4; int64 drill_nm = 5; }
+message DeleteRouting { oneof scope { string net = 1; Box2 region = 2; } }
+
+// Power & ground
+message AddZone { string net = 1; repeated int32 layers = 2; Polygon area = 3; int32 priority = 4; int64 clearance_nm = 5; }
+message AddPlane { string net = 1; int32 layer = 2; repeated Polygon split_areas = 3; }
+message AddStitching {
+  string net = 1;                      // usually GND
+  oneof where { Polygon area = 2; bool board_edge = 3; ItemRef around = 4; }
+  int64 pitch_nm = 5;
+}
+
+// Test & finishing
+message AddTestPoint { string net = 1; Side side = 2; bool solve_position = 3; int64 pad_diameter_nm = 4; }
+message AddFiducials { int32 count = 1; Side side = 2; }
+message PlaceLabel { ItemRef item = 1; string text = 2; Vec2 position = 3; Side side = 4; }
+message RawKicadItems { bytes kicad_api_items = 1; }   // kiapi.board.types.* serialized
+
+message OpResult {
+  string op_id = 1;
+  enum Status { STATUS_UNSPECIFIED = 0; STATUS_OK = 1; STATUS_REJECTED = 2; STATUS_SKIPPED = 3; }
+  Status status = 2;
+  ErrorInfo error = 3;
+  repeated string created_uuids = 4;
+  // M8b-T8, ApplySchematic: the reference an AddSymbol op's new part got ("C12"); notes on what the op did; the
+  // nets a Disconnect or RemoveSymbol left with one pin.
+  string reference = 5;
+  repeated string notes = 6;
+  repeated string nets_left_short = 7;
+}
+
+message ApplyResult {
+  BranchRef branch = 1;
+  uint64 new_revision = 2;
+  bool committed = 3;
+  repeated OpResult results = 4;
+  DesignDiff diff = 5;
+  DesignMetrics metrics = 6;
+  map<string, double> metrics_delta = 7;
+  repeated Finding new_findings = 8;
+  repeated Finding resolved_findings = 9;
+  bytes thumbnail_png = 10;
+  ErrorInfo transaction_error = 11;    // set: the whole transaction was refused (gRPC status is still OK)
+  repeated string stale_zone_ids = 12; // AT LEAST these zones' fills may be stale (fills aren't redone)
+  int64 nets_not_restored = 13;        // undo only: not 0 means the board isn't exactly at the revision
+  int64 duration_us = 14;              // the whole call; never journaled
+  // M5-T9, with checks.scoped_drc: what the edit did to the findings kept since the last full DRC.
+  // new_findings (8) holds the findings it made, resolved_findings (9) those it took away (as they were), this
+  // field those it changed (the same type, items and layer, now with another message, place, severity or
+  // exclusion; as they are now). None of the three holds an excluded finding (check.new_excluded_findings,
+  // check.resolved_excluded_findings) or unconnected_items (check.unconnected_changes: KiCad names other pairs
+  // from run to run, so that type is counted per net). Empty when check.has_base is false.
+  repeated Finding changed_findings = 15;
+  EditCheckReport check = 16;          // M5-T9: the check of the edit; check.checked false when none ran
+  PourAge pours = 17;                  // M5-T9: how old the copper pours' fills are after the call
+  RefillReport refill = 18;            // M5-T10: set when the call refilled the pours (checks.refill_zones)
+  // M8b-T8, ApplySchematic: the PWR_FLAGs the drawing added (a power net fed only through a connector or a
+  // battery). When the drawing's proof refused the transaction (transaction_error PROOF_FAILED), new_findings
+  // holds the proof's findings (checker "netlist_proof": the net, the pins, what differs). M8b2-T6a-1b (Q103 a):
+  // new_findings also holds, with severity INFO, checker "schematic_layout" and type "page_grown", one finding
+  // for each sheet the drawing put on a page bigger than A3, its message in plain words ("sheet power is drawn
+  // on A2: it did not fit A3"). M8b2-T8c: and type "labels_redrawn", one finding for each side of a part whose
+  // labels the drawing drew again to make room for a changed net's label (which part, which side, how many);
+  // M8b2-T8f: the same type also for each changed net's label the drawing put on a short stub of its own net
+  // teed off its lane or wire (which net, which pin, where the tee stands).
+  repeated PwrFlagNote pwr_flags = 19;
+}
+
+// M8b-T8: a PWR_FLAG the schematic's drawing added.
+message PwrFlagNote {
+  string net = 1;
+  PinRef pin = 2;                      // the feed pin it sits on
+  string reference = 3;                // "#FLG01"
+  string why = 4;
+}
+
+// M5-T10 (B7, B8): a refill of every copper pour, its own journal revision (after the ops' revision when the
+// transaction had ops: new_revision is the refill's, the ops' is one less). Undo steps over it exactly: the
+// fills before it and every pad's and via's zone-layer override come back. KiCad fills the board's pours only,
+// never a part's own copper zone. After it the findings an edit's check compares with are no longer known
+// (the fills decide which pads are joined): run RunDrc (full) once; it also checks the pours' findings, which
+// no scoped DRC looks at.
+message RefillReport {
+  uint64 revision = 1;                 // the refill's revision
+  int32 zones = 2;                     // the copper pours KiCad filled
+  int32 zone_layers = 3;               // their layers with copper after the refill
+  int32 zone_layers_changed = 4;       // zone layers whose fill changed (or that only one side has)
+  PourAge pours_before = 5;            // how old the fills were just before (ApplyResult.pours: after, fresh)
+  DesignMetrics metrics_before = 6;    // the board just before the refill (ApplyResult.metrics: after)
+  int64 duration_us = 7;               // timing only: the refill and its commit, a part of duration_us
+}
+
+// M5-T9: the scoped DRC of an edit, asked with checks.scoped_drc (ApplyResult.check).
+message EditCheckReport {
+  bool checked = 1;                    // the check ran; false: not asked, nothing committed, or not possible
+  string why_not_checked = 2;          // when asked but not checked (an undo over a route: tracks changed)
+  // The scoped DRC of what the edit changed: its findings now (those about the edit, and pairs of nearby items
+  // it saw), CHECK_SCOPE_EDIT, scope_parts the parts moved, and the types it did NOT check with why. Its
+  // findings with copper pours are not looked at (pour_findings_not_checked).
+  CheckReport report = 3;
+  // New, changed and resolved are known: the findings were kept from a full DRC (RunDrc) at base_revision and
+  // every edit since was checked. False: no full DRC since the board was opened, or an edit since had no
+  // check (or a route or a refill changed the copper): run RunDrc once, then check every edit. It is about
+  // this check's edit: with refill_zones in the same call (ApplyResult.refill set) the refill after it resets
+  // the kept findings, so the next checked edit has has_base false.
+  bool has_base = 4;
+  uint64 base_revision = 5;
+  repeated Finding new_excluded_findings = 6;       // new or changed findings the board excludes (with their comment)
+  repeated Finding resolved_excluded_findings = 7;  // excluded findings the edit took away
+  repeated UnconnectedChange unconnected_changes = 8; // nets whose count of unconnected_items changed
+  // Findings about the edit of a type an earlier check didn't look at (a moved board edge): whether they are
+  // new isn't known, so they are in no list above (they are in report.findings).
+  int32 not_known_before = 9;
+  // Kept findings of types this check didn't look at that the edit may have changed (they name a moved part,
+  // or the edit moved a board edge): kept as the last full DRC gave them, possibly out of date.
+  int32 made_stale = 10;
+  int32 stale_findings = 11;           // all kept findings possibly out of date now; a full DRC renews them
+  // How many findings the edit made new, changed and resolved, not counting excluded ones. The lists in
+  // ApplyResult (and the two excluded lists here) keep at most the first 100 each, and `report` at most 5
+  // findings of each type (its counts stay exact), so a placement job over many parts gives a bounded answer.
+  // For every finding: RunDrc with the parts moved as `items`, or a full RunDrc.
+  int32 new_count = 12;
+  int32 changed_count = 13;
+  int32 resolved_count = 14;
+  // M5-T10: the revision this check is of. With refill_zones in the same call it is the ops' revision
+  // (ApplyResult.new_revision less one), and report.pours is the pours' age there, before the refill.
+  uint64 revision = 15;
+}
+
+// M5-T9: one net whose count of unconnected_items an edit changed.
+message UnconnectedChange {
+  string net = 1;
+  int32 before = 2;
+  int32 after = 3;
+}
+
+// M5-T9 (B41, B117, B247): how old the copper pours' fills are. Placement edits never refill; a route refills
+// every pour; an undo brings back the fills of the revision it goes back to. While stale, findings with pours,
+// unrouted_connections on nets with pours, and the pours in a picture may be out of date.
+message PourAge {
+  bool has_pours = 1;                  // false: the board has no copper pour; nothing below matters
+  bool stale = 2;                      // a part moved since the fills were made
+  // The revision whose placement the fills were made for: 0 is the fills as the board file saved them (KiCad
+  // keeps the last fill, which may itself be older than the file's placement), else the last route.
+  uint64 filled_at_revision = 3;
+  uint64 stale_since_revision = 4;     // stale: the first revision that moved a part since then; else 0
+}
+
+// ═════════════════════════ Evaluate — T1 (task 16) ═════════════════════════
+
+message EvaluateRequest {
+  BranchRef base = 1;
+  repeated string refdes = 2;                  // column order for candidates
+  repeated PlacementCandidate candidates = 3;
+  ScoreSpec score = 4;
+}
+message PlacementCandidate {
+  repeated sint64 x_nm = 1 [packed = true];
+  repeated sint64 y_nm = 2 [packed = true];
+  repeated sint32 rot_ddeg = 3 [packed = true];
+  repeated bool bottom = 4 [packed = true];
+}
+message ScoreSpec {
+  // Placement (D1-T8, D1-T10): {"wirelength": 1, "overlap": 2, "outside": 1, "region": 1, "edge": 1,
+  // "decap_distance": 1}, each a multiple of that term's default weight (1 = default; a term left out keeps its
+  // default); any other name answers UNKNOWN_SCORE_TERM.
+  map<string, double> weights = 1;
+  bool include_breakdown = 2;
+}
+message EvaluateResponse {
+  repeated double total = 1 [packed = true];
+  repeated ScoreBreakdown breakdown = 2;
+  int32 best_index = 3;
+}
+message ScoreBreakdown { map<string, double> terms = 1; bool feasible = 2; }
+
+// ════════════════════════ Solvers / jobs (16, 17, 18, 20, 23) ════════════════════════
+
+// A placement search (D1-T7/T8; the command line's `optimize_placement` reads the same names): `seeds` runs
+// from seed i = SplitMix64's (i + 1)-th number from `seed`, the cheapest legal one committed as ONE revision.
+// The thread count never changes the result. A part may move unless it is locked, has no pads, carries
+// Edge.Cuts lines, sits at an angle off the 0.1° grid, owns a keepout, or is a connector, mounting hole or
+// test point the job doesn't move (the report lists every fixed part with its reason).
+message PlacementJob {
+  BranchRef branch = 1;
+  repeated ItemRef movable = 2;                // the only parts that may move; empty: every part the rules allow
+  ScoreSpec score = 3;                         // weights: wirelength, overlap, outside, region, edge (each times its default; 1 = default)
+  int32 time_budget_ms = 4;                    // a safety stop for the job (0: none): annealing stops there, seeds not started are skipped, running ones are still made legal; a job it stops says repeatable: false
+  int32 candidates_to_return = 5;              // e.g. 3 → 3 PROCESS branches (more than 1: M6)
+  repeated string strategy_labels = 6;         // "smallest", "best_rf", "cheapest" (M6)
+  bool respect_regions = 7;                    // ignored: placement areas and keepouts are always respected
+  optional uint64 seed = 8;                    // unset: 1
+  int32 seeds = 9;                             // 0: 8; at most 256
+  int32 threads = 10;                          // 0: all the machine's; at most 256
+  int64 moves_per_seed = 11;                   // 0: 20,000 per movable part (at least 100,000); at most 1e9
+  repeated ItemRef fixed = 12;                 // more parts to keep where they are
+  bool move_connectors = 13;                   // connectors, mounting holes and test points stay unless asked
+  bool move_mounting_holes = 14;
+  bool move_test_points = 15;                  // test points and fiducials
+  repeated PlaceOnEdge edge_rules = 16;        // at most one per part; a ruled connector may move
+  bool allow_flip = 17;                        // side changes (off: sides are often chosen, two-sided assembly costs)
+  bool dry_run = 18;                           // search and measure the winner, then take it back; refused
+                                               // too on a board with shared IDs (SHARED_ITEM_IDS, L1-F3)
+  string intent = 19;                          // the journal entry's, before the job's own words
+  optional uint64 expect_revision = 20;        // checked before the search (STALE_REVISION)
+  // D1-T10: the decoupling pairs the search pulls together (the decap_distance term); empty: the detected
+  // ones that are no guess (the decoupling view).
+  repeated DecouplingPairSpec decoupling_pairs = 21;
+  // D1c-T5: room between parts for tracks and vias, a hard rule like a courtyard overlap. Every part, moved or
+  // fixed, keeps `gap_nm` from every other part on its side; `part_gaps` gives some parts their own instead
+  // (each part at most once). In the overlap test only, each courtyard box grows by half its part's gap
+  // (rounded down), so two parts stand more than half of each's gap apart, added up. 0 to 10 mm (10,000,000);
+  // 0 and none: no gaps, the search exactly as before. Fixed parts already closer than their gaps stay where
+  // they are and are reported (PlacementReport's gap_only_parts).
+  int64 gap_nm = 22;
+  repeated PartGap part_gaps = 23;
+  // M5-T9: checks.scoped_drc checks the winner's edit as Apply checks one (JobDone.apply_result.check: its new,
+  // changed and resolved findings). Not with dry_run (UNSUPPORTED_CHECK); refill_zones and render_thumbnail
+  // too, as in Apply.
+  CheckPolicy checks = 24;
+}
+// One decoupling pair, its pads named as the decoupling view names them: "<part>.<number>".
+message DecouplingPairSpec { string cap_power = 1; string ic_power = 2; string cap_ground = 3; string ic_ground = 4; }
+// One part's own gap (D1c-T5): PlacementJob's gap_nm for this part instead.
+message PartGap { ItemRef item = 1; int64 gap_nm = 2; }
+
+message FanoutJob {                            // task 17
+  BranchRef branch = 1;
+  repeated ItemRef parts = 2;                  // dense parts (BGA, fine-pitch QFN)
+  string pattern = 3;                          // "dogbone", "via_in_pad", "auto"
+  int32 time_budget_ms = 4;
+}
+
+enum RouteClass {
+  ROUTE_CLASS_UNSPECIFIED = 0;
+  ROUTE_CLASS_CRITICAL = 1;     // diff pairs, clocks, RF, length-matched (task 18) — routed first
+  ROUTE_CLASS_POWER = 2;        // wide tracks (task 19)
+  ROUTE_CLASS_GENERAL = 3;      // everything else (task 20)
+}
+// A route (D1-T14; the command line's `route` reads the same names): Freerouting, pinned and boxed in, routes
+// what the board still needs, and its session is taken in as ONE revision (a ROUTE journal entry: replay takes
+// the session in again, never runs Freerouting). The board's own tracks are kept exactly unless
+// `clear_existing` or `allow_rip_up` says otherwise; locked tracks are always kept. Plane layers follow the
+// board's own layer types: layers typed "power" in KiCad carry no tracks. The DSN gets the board's net class
+// widths and clearances, raised to its minimums. Unsupported for now (UNSUPPORTED_FIELD, with the milestone):
+// `nets`, `classes` and `allowed_layers` (M7), `candidates_to_return` > 1 (M6).
+message RouteJob {
+  BranchRef branch = 1;
+  repeated string nets = 2;                    // empty = everything still unrouted (only empty for now)
+  repeated RouteClass classes = 3;             // order = priority (M7)
+  // A safety stop (0: none): past it, ROUTER_TIMEOUT and nothing changed. Loom (M7-T12g, T12h): past it during
+  // its passes or its via clean-up, they stop and the best drawing so far is taken in
+  // (RouteReport.rip_up_cut_short); that route depends on the machine's speed.
+  int32 time_budget_ms = 4;
+  bool allow_rip_up = 5;                       // Freerouting may move the board's unlocked tracks (false: they stay as they are)
+  // M7-T5, router "loom" only: the copper layers Loom may draw on, by KiCad's number (F.Cu 0, B.Cu 2, In1.Cu 4,
+  // In2.Cu 6, ...); empty: every layer the board allows each net (M7-T11). Its plan picks among them; a
+  // connection drawn with no plan tries them in this order. With Freerouting: UNSUPPORTED_FIELD.
+  repeated int32 allowed_layers = 6;
+  int32 candidates_to_return = 7;              // more than 1: M6
+  bool clear_existing = 8;                     // route from an empty board: the unlocked tracks are left out and replaced
+  int32 max_passes = 9;                        // Freerouting's pass budget (0: its own, 100); the same board and budget give the same session
+  string intent = 10;                          // the journal entry's
+  optional uint64 expect_revision = 11;        // checked first (STALE_REVISION)
+  // M7-T6: which router. "loom" (or empty: the default since M7b-T16), our own (ADR-0020): it keeps the
+  // board's tracks (M7b-T11; its own net may join them, other nets go round) or clears them (clear_existing),
+  // never rips them up (allow_rip_up alone: INVALID_JOB, the hint names Freerouting), and takes no
+  // max_passes. Or "freerouting", by name. Any other name: INVALID_JOB. Known shortcomings of Loom (M7b's
+  // close): more vias than Freerouting on denser boards (BACKLOG B402), and big boards not finished
+  // (kit-dev-coldfire, 538 connections: 7 to 10 % left, B430).
+  string router = 12;
+  // M7b-T8, router "loom" only (the user's answer Q18 a): Loom's fallback, one try by KiCad's router in
+  // shove mode for each connection Loom's own passes leave. Unset: the engine's default (off since Q18 a;
+  // it may change, so a caller that depends on it should set the field). False: KiCad's router draws
+  // nothing, and what the passes leave stays left. The journal's route entry says which it was. With
+  // Freerouting: UNSUPPORTED_FIELD.
+  optional bool loom_fallback = 13;
+}
+
+message FinishJob {                            // task 23
+  BranchRef branch = 1;
+  bool silkscreen_auto_place = 2;              // refdes labels, no overlaps with pads
+  bool polarity_marks = 3;
+  bool teardrops = 4;
+  bool fiducials = 5;
+  bool board_info_text = 6;                    // name, revision, date
+  string revision_text = 7;                    // "Rev A"
+}
+
+message JobEvent {
+  string job_id = 1;
+  oneof event {
+    Progress progress = 10;
+    BranchInfo candidate = 11;
+    JobDone done = 12;
+    ErrorInfo error = 13;
+  }
+}
+message Progress {
+  float fraction = 1;
+  string stage = 2;                    // e.g. "searching: 3 of 8 seeds done"
+  DesignMetrics best_so_far = 3;
+  optional double best_cost = 4;       // placement: the cheapest legal seed so far (the score; lower is better)
+}
+message JobDone {
+  repeated BranchInfo results = 1;
+  string summary = 2;
+  ApplyResult apply_result = 3;        // placement (D1-T8), route (D1-T14): the new revision, or the refusal
+  PlacementReport placement_report = 4;
+  RouteReport route_report = 5;        // D1-T14: set when the router gave a route (Freerouting's session, Loom's tracks)
+}
+
+// What a route did (D1-T14): the same for the same job and board, except the times (and unless
+// rip_up_cut_short: then it depends on the machine's speed).
+message RouteReport {
+  // What the route did with the board's own tracks, arcs and vias (RouteJob's clear_existing and allow_rip_up).
+  enum ExistingTracks {
+    EXISTING_TRACKS_UNSPECIFIED = 0;
+    EXISTING_TRACKS_KEEP = 1;          // kept as they were; only what was missing got routed
+    EXISTING_TRACKS_RIP_UP = 2;        // handed to Freerouting as tracks it may move
+    EXISTING_TRACKS_CLEAR = 3;         // left out: routed from an empty board
+  }
+  string router = 1;                   // "freerouting 2.5.0" or "loom 0.1"
+  ExistingTracks existing_tracks = 2;
+  int32 connections = 3;               // each net's pads less one, added up
+  int32 unrouted_before = 4;           // KiCad's ratsnest before and after (zones refilled after)
+  int32 unrouted_after = 5;
+  double completion = 6;               // the share of the connections routed after, 0 to 1
+  int64 routed_length_nm = 7;          // the board's tracks and arcs after
+  int32 via_count = 8;
+  int32 created_items = 9;             // tracks, arcs and vias the route brought in
+  int32 removed_items = 10;            // the board's own it replaced (0 when kept)
+  int32 session_items_skipped = 11;    // session items KiCad's import could not use (Freerouting only)
+  repeated string dsn_edits = 12;      // what the engine changed in KiCad's DSN before Freerouting read it
+  string dsn_sha256 = 13;              // of the DSN as handed over, without its first line (Freerouting only)
+  string session_sha256 = 14;          // Freerouting only
+  // Timing only: KiCad's export and the DSN edits; Loom 1.0: its copy of the board; Loom 2.0: 0 (reading the
+  // board's walls is inside first_pass_ms).
+  double export_ms = 15;
+  double router_ms = 16;               // timing only: Freerouting, or Loom's drawing
+  double import_ms = 17;               // timing only: KiCad's import, the refill and the journal entry
+  string tracks_sha256 = 18;           // M7-T6, Loom only: of the track list its journal entry keeps
+  double refill_ms = 19;               // M7-T6, timing only: the zone refill, a part of import_ms
+  // M7-T11, Loom only: the board's rules Loom can't read, left to the full DRC (a condition that names a place),
+  // by their names in its rules file; and the nets its layer rules or the job's allowed_layers leave no way, so
+  // not tried.
+  repeated string rules_left_to_drc = 20;
+  repeated string nets_not_tried = 21;
+  double plan_ms = 22;                 // M7-T11, timing only: Loom's routing facts, grid, plan and re-plan
+  // M7-T11, timing only, a part of router_ms: Loom 1.0's shove retry; from Loom 2.0 on (M7b-T8) its fallback,
+  // KiCad's router for what the passes leave (0 if it never ran).
+  double retry_ms = 23;
+  // M7-T12b, Loom only: a call into KiCad's router ran as long as one of its clock limits, so a limit may have
+  // fired and changed the route. False is certain: no clock limit changed the route. Routes made before Loom
+  // 0.4 never checked, and say false.
+  bool may_have_hit_time_limit = 24;
+  double rip_up_ms = 25;               // M7-T12c, timing only: Loom's rip-up passes (their plans too), a part of router_ms
+  // M7-T12g, T12h, Loom only: the job's time budget ran out during its passes or its via clean-up, so they
+  // stopped there and the best drawing so far was taken in. Such a route depends on the machine's speed: the
+  // same job with a larger budget may route more.
+  bool rip_up_cut_short = 26;
+  // M7b-T9, Loom only (not set for Freerouting): what Loom counted while it drew, as the "loom" part of
+  // `perfboard-engine run`'s route line has it.
+  LoomCounts loom = 27;
+  // M7b-T9, timing only, Loom 2.0: its first pass (reading the board's walls first included), a part of
+  // router_ms; rip_up_ms is then its passes and the via clean-up, retry_ms its fallback.
+  double first_pass_ms = 28;
+  double search_ms = 29;               // M7b-T9, timing only: inside Loom's own search, added up, a part of router_ms
+  // M7b-T4 (BACKLOG B363), any router: the vias after the route whose hole overlaps an earlier via hole of their
+  // own net (the same centre, or nearer than the two drill radii added up; a copper layer shared). KiCad's DRC misses
+  // these where the board's hole-to-hole minimum is 0. Always set by engines that know it, 0 too; unset: an
+  // engine made before it.
+  optional int32 stacked_vias = 30;
+}
+
+// M7b-T9: Loom 2.0's counts (ADR-0020 point 13; the M7b plan's rule for T6 to T10, point 11): a part of the
+// "loom" object of `perfboard-engine run`'s route line, under the same names unless a field says otherwise.
+// The same for the same job and board, unless the time budget cut the work short (RouteReport.rip_up_cut_short).
+message LoomCounts {
+  int32 planned = 1;                   // connections the global plan found a way for
+  int32 drawn_first_pass = 2;          // connections joined when the first pass ended (run's "drawn_planned")
+  int32 drawn_in_passes = 3;           // more joined by the passes (run's "drawn_rip_up")
+  int32 drawn_fallback = 4;            // more joined by the fallback (KiCad's router)
+  int32 fallback_tries = 5;            // the connections the fallback tried
+  // The connections Loom tried and left unjoined at its end. Loom's own count of what is left is failed +
+  // not_tried; after the refill KiCad's count (unrouted_after) should be the same (the M7b plan's exit check 4).
+  int32 failed = 6;
+  int32 not_tried = 7;                 // the layer rules leave no way (nets_not_tried), so never tried
+  // The paths our own exact check refused before they were written, and by what: one of the board's walls,
+  // another net's copper, or a via of the path's own net too near its new via.
+  int32 own_check_refused = 8;
+  int32 refused_by_walls = 9;
+  int32 refused_by_copper = 10;
+  int32 refused_by_own_via = 11;
+  int32 vias_cleaned = 12;             // vias fewer after the via clean-up
+  int32 vias = 13;                     // in the drawing Loom ends with
+  int32 passes = 14;                   // passes run after the first (run's "rip_up_passes")
+  int32 tries = 15;                    // paths found and tried, the first pass's too (run's "rip_up_tries")
+  int32 searches = 16;                 // searches run, the first pass's and the clean-up's too
+  // Not set: not checked (the engine was not started with --loom-cross-check).
+  LoomCrossCheck cross_check = 17;
+  // Of the connections the passes left: those with a pad at whose centre point no track of their net's width
+  // can end, because a wall of the board stands too near it on every layer of the pad. No search was run for
+  // them, so they are not among the refusals above (run's "no_access").
+  int32 no_access = 18;
+}
+
+// M7b-T9: KiCad's router's own collision check of every piece of a finished Loom route (M7b-T7). The list of
+// differences, each with what it hit, is in `perfboard-engine run --loom-cross-check`'s route line only.
+message LoomCrossCheck {
+  int32 pieces = 1;                    // pieces checked
+  int32 differences = 2;               // pieces our search called clear that KiCad's check refuses
+  string error = 3;                    // the check itself failed (then the counts mean nothing); the route stands
+}
+
+// What a placement search found (D1-T8): the same for the same job and board, except the time.
+message PlacementReport {
+  bool legal = 1;                      // every moved part breaks no rule
+  bool repeatable = 2;                 // false if the time budget or a cancel stopped it
+  int32 parts = 3;
+  int32 movable = 4;
+  int64 moves_per_seed = 5;
+  int32 winner = 6;                    // index into seeds
+  ScoreTerms before = 7;               // the board as it was, with the job's edge rules
+  ScoreTerms after = 8;                // the winner's
+  double cost_before = 9;
+  double cost_after = 10;
+  repeated string illegal_parts = 11;          // moved parts still breaking a rule (then nothing is committed)
+  repeated string illegal_fixed_parts = 12;    // fixed parts that break a rule as they stand
+  repeated FixedPart fixed = 13;               // every fixed part, in part order
+  repeated SeedResult seeds = 14;
+  int32 threads = 15;                  // timing only
+  double search_ms = 16;               // timing only
+  int32 decoupling_pair_count = 17;    // D1-T10: how many decoupling pairs the search pulled together
+  bool decoupling_pairs_given = 18;    // they came with the job (else: detected, guesses left out)
+  // D1c-T5: of illegal_parts and illegal_fixed_parts, in part order, those whose only broken rule is the job's
+  // gap: their courtyards are apart, but closer than the gaps ask. In a legal placement the fixed parts here
+  // already stood that close to other fixed parts.
+  repeated string gap_only_parts = 19;
+  // L1-P1: KiCad's copper checks on the legal seeds, the winner first, before one is committed. When the winner
+  // was passed over, `after` and `cost_after` are the seed committed (`copper_check.committed`); `winner` stays
+  // the search's winner.
+  CopperCheck copper_check = 20;
+  // Why the placement was refused PLACEMENT_NOT_LEGAL; unspecified when it wasn't.
+  enum NotLegalReason {
+    NOT_LEGAL_REASON_UNSPECIFIED = 0;
+    NOT_LEGAL_REASON_RULES = 1;        // no seed placed every part legally by the search's own rules (overlap, off
+                                       // the board, area, keepout, edge, the job's gap)
+    NOT_LEGAL_REASON_COPPER = 2;       // L1-P1: every legal seed checked had a new copper finding
+  }
+  NotLegalReason not_legal_reason = 21;
+  // L1-P2: for each part of illegal_parts and illegal_fixed_parts, in part order, each rule it breaks in the
+  // placement reported (the search's winner), against what, and whether it broke the same rule before the job
+  // (as_given). Copper is not here: a refusal for copper names its parts in copper_check.findings.
+  repeated PartRuleBreak rule_breaks = 22;
+  // L1-P2: "as given" is the session's board at its head revision when the job started (the file as opened only
+  // if nothing changed it since; after an earlier placement or move it is that placement), judged by the job's
+  // own rules (its gap and edge rules too): how many of the movable parts break a rule there.
+  PlacementAsGiven as_given = 23;
+}
+// L1-P2: one rule one part breaks in a placement (the search's own rules: model/Score.hpp).
+message PartRuleBreak {
+  enum Rule {
+    RULE_UNSPECIFIED = 0;
+    RULE_OVERLAP = 1;                  // its courtyard meets another part's courtyard, or a hole (through-hole pins)
+    RULE_GAP = 2;                      // closer than the job's gap to another part, the courtyards apart
+    RULE_OFF_BOARD = 3;                // its courtyard box is not wholly on the board
+    RULE_AREA = 4;                     // not wholly inside one of its placement areas
+    RULE_KEEPOUT = 5;                  // touches a rule area that forbids footprints on its side
+    RULE_EDGE = 6;                     // its edge rule is not met
+  }
+  string part = 1;                     // the part's name, as illegal_parts names it
+  Rule rule = 2;
+  // OVERLAP, GAP: the other parts it meets; AREA, KEEPOUT: the rule areas' names; empty for the others. The first
+  // 8 of `others_total`, in part (or area) order.
+  repeated string others = 3;
+  int32 others_total = 4;
+  bool as_given = 5;                   // the part broke this same rule before the job (PlacementReport.as_given)
+  bool fixed = 6;                      // a part of illegal_fixed_parts: not the search's to move
+}
+// L1-P2: the movable parts (PlacementReport.movable) that broke a rule before the job: on the session's board at
+// its head revision when the job started.
+message PlacementAsGiven {
+  int32 movable_breaking = 1;          // breaking any rule
+  int32 too_close = 2;                 // of them, those overlapping another part or closer than the job's gap
+  // Of them, those breaking each rule (a part may break several).
+  int32 overlap = 3;
+  int32 gap = 4;
+  int32 off_board = 5;
+  int32 area = 6;
+  int32 keepout = 7;
+  int32 edge = 8;
+}
+// L1-P1: the copper check after the placement search. On a private copy of the board, the moved parts of each
+// legal seed (by cost, the lowest first, at most 8) are checked by KiCad's own `clearance`, `shorting_items` and
+// `hole_clearance` checks; a finding counts when it names a moved part, unless all its items belong to one and the
+// same part (it moved with the part: the placement did not make it). The first clean seed is committed. Copper
+// pours are not judged here (their fills are stale until a refill): the route's refill and the full DRC judge them.
+message CopperCheck {
+  enum Outcome {
+    OUTCOME_UNSPECIFIED = 0;
+    OUTCOME_NOT_RUN = 1;               // no legal seed (nothing to check)
+    OUTCOME_CLEAN_FIRST = 2;           // the search's winner had no new copper finding: committed
+    OUTCOME_CLEAN_LATER = 3;           // the winner had some; a later seed by cost had none: committed
+    OUTCOME_NONE_CLEAN = 4;            // every seed checked had some: nothing committed (NOT_LEGAL_REASON_COPPER)
+  }
+  Outcome outcome = 1;
+  int32 legal_seeds = 2;               // legal seeds of the search, checked or not
+  int32 seeds_checked = 3;
+  bool capped = 4;                     // more legal seeds than the check takes (8): only the best by cost checked
+  int32 committed = 5;                 // index into PlacementReport.seeds of the seed committed; -1: none
+  // The winner's findings that count, when it had any (why it was passed over, or why nothing was committed): the first
+  // 50 of `findings_total`, as a DRC gives them.
+  repeated Finding findings = 6;
+  int32 findings_total = 7;
+  // The committed seed's new findings with a track, arc or via that isn't locked: those go only at a route that
+  // clears the old tracks (route_board's auto after a move, or clear_existing); with "keep" they stay, and so does
+  // the finding. They don't stop a placement; the first 50 of `old_track_total`.
+  repeated Finding old_track_findings = 8;
+  int32 old_track_total = 9;
+  bool has_pours = 10;                 // the board has copper pours, which this check does not judge
+  double check_ms = 11;                // timing only: the copy and every check
+}
+message ScoreTerms {
+  int64 hpwl_nm = 1;                   // total half-perimeter wire length
+  int64 overlap_nm2 = 2;
+  int64 overlap_pairs = 3;
+  int64 parts_outside = 4;
+  int64 area_violations = 5;
+  int64 keepout_violations = 6;
+  int64 edge_distance_nm = 7;
+  int64 edge_violations = 8;
+  int64 pair_distance_nm = 9;          // D1-T10: the decoupling pairs' lengths added up
+  // D1c-T5: of overlap_pairs, the pairs that meet only through the job's gaps (their courtyards are apart).
+  // overlap_nm2 holds the gaps not kept too (measured on the grown boxes), fixed parts' included.
+  int64 gap_pairs = 10;
+}
+message FixedPart { string part = 1; string reason = 2; }
+message SeedResult {
+  uint64 seed = 1;
+  double cost = 2;
+  bool legal = 3;
+  int64 hpwl_nm = 4;
+  int64 accepted = 5;
+  bool skipped = 6;                    // never started: the job was cancelled or past its time budget first
+  bool copper_checked = 7;             // L1-P1: the copper check judged this seed
+  int32 copper_findings = 8;           // and found this many new copper findings (0: clean)
+}
+
+// ═════════════════════ Checks & analysis (21, 22, 24–26) ═════════════════════
+
+message RunDrcRequest {
+  BranchRef branch = 1;
+  // No scope, or `full`: a full DRC. M5-T8b, a scoped DRC (KiCad's own checks run near the parts, ADR-0019):
+  // - `items`: parts, by refdes (a refdes several parts share names all of them), by a part's unique name, or by
+  //   the uuid of a part or of an item of a part (a pad, a field). A track or via, or a net: UNIMPLEMENTED,
+  //   UNSUPPORTED_SCOPE (scoped checks of tracks and vias come later); a group, a region name, a zone or a
+  //   drawing: INVALID_ARGUMENT, REF_KIND_NOT_ALLOWED (a scoped check takes parts); no such part: NOT_FOUND,
+  //   UNKNOWN_REF.
+  // - `region` (board axes, nm; min at most max): the parts whose box meets it, edges included (a box that only
+  //   touches it counts). A part's box is KiCad's footprint box, its texts included. None: NOT_FOUND, EMPTY_SCOPE.
+  // More than 64 parts (a shared refdes and a region counted out): INVALID_ARGUMENT, SCOPE_TOO_BIG: a scoped
+  // check is for a few parts or a block of a design; past that, run the full DRC.
+  // A scoped report holds the findings that name one of those parts (or an item of a place view:
+  // CheckReport.place_view_items) and every unconnected_items finding on those parts' nets (KiCad picks which
+  // pairs of a net it names: count them per net); it lists the types it checked and those it didn't, with the
+  // reason, and never sets the metrics' DRC counts. fail_on_disabled_rules needs a full DRC (INVALID_ARGUMENT,
+  // UNSUPPORTED_FIELD).
+  oneof scope { bool full = 2; Box2 region = 3; ItemSet items = 4; }
+  bool include_schematic_parity = 5;
+  bool fail_on_disabled_rules = 6;             // the "0 rules disabled" guarantee
+  int32 max_findings_per_type = 7;             // M5-T4: at most this many findings of each type in the report; 0 = all.
+                                               // CheckReport.counts is exact either way
+}
+
+// One type of finding in a report (M5-T4).
+message FindingCount {
+  string type = 1;
+  int32 errors = 2;
+  int32 warnings = 3;
+}
+
+message CheckReport {
+  repeated Finding findings = 1;
+  int32 errors = 2;
+  int32 warnings = 3;
+  repeated string disabled_rules = 4;          // must be empty for the Evidence Pack stamp; for now
+                                               // board_disabled_rules and engine_skipped_rules together
+  int64 duration_us = 5;
+  repeated string capped_types = 6;            // empty since M5-T4 lifted KiCad's per-type limit (199; 499 for
+                                               // clearance and unconnected). If not empty: those counts mean "at least"
+  repeated string board_disabled_rules = 7;    // D1-T17d: types the board file itself turns off
+  repeated string engine_skipped_rules = 8;    // D1-T17d: types the engine couldn't run in full. Since M5-T6 the
+                                               // footprint library checks run against the project's own library
+                                               // table; their two types are listed here only when some parts
+                                               // weren't checked (libraries_not_checked says which)
+  repeated FindingCount counts = 9;            // M5-T4: each type found, sorted by type; exact, whatever
+                                               // RunDrcRequest.max_findings_per_type kept in `findings`
+  // M5-T5 (B2): the DRC findings the board's project excludes (KiCad's "exclude this violation", kept in the
+  // .kicad_pro with the designer's comment), kept apart and never hidden: they aren't in `findings`, `errors`,
+  // `warnings` or `counts`. Sorted as `findings`, and max_findings_per_type keeps the same number of each type.
+  // Found as KiCad finds them: the type, the items, the layer for a few types, and the exact place KiCad reports
+  // the finding at. So once a part moves (or anything else changes that place), its exclusions no longer match
+  // and those findings come back as real ones in `findings`, as in KiCad.
+  repeated Finding excluded_findings = 10;
+  repeated FindingCount excluded_counts = 11;  // M5-T5: each excluded type, sorted by type; exact
+  // M5-T6 (B1): the footprint libraries the library checks couldn't compare parts with, sorted by name. The engine
+  // reads only the project's own library table (fp-lib-table), as kicad-cli does with an empty config: a part whose
+  // library is in no table (KiCad's official libraries come in M9), is disabled there or can't be read, is "not
+  // checked". KiCad reports such a part as lib_footprint_issues; here it is never a finding, an error or a warning.
+  // Empty when every part was checked. A part whose library was read is checked: lib_footprint_mismatch when it
+  // differs from its library copy, lib_footprint_issues when the library has no such footprint.
+  repeated LibraryNotChecked libraries_not_checked = 12;
+
+  // M5-T8b: what the check looked at, and what it did NOT. A scoped check never covers everything: read
+  // types_not_checked and pour_findings_not_checked before taking "no findings" as "no problem".
+  CheckScope scope = 13;
+  // The types it looked for, sorted. A full DRC: every type KiCad has, less disabled_rules and the schematic
+  // parity types (in types_not_checked). A type the board ignores is in disabled_rules, never here. A type in
+  // capped_types was looked for, but KiCad stopped listing it at its limit.
+  repeated string checked_types = 14;
+  // The types it did not look for, each with the reason, sorted by type. A full DRC: only the schematic parity
+  // types (NOT_CHECKED_REASON_NEEDS_SCHEMATIC). On a full report every KiCad type is in exactly one of
+  // checked_types, disabled_rules and types_not_checked.
+  repeated TypeNotChecked types_not_checked = 15;
+  // A scoped check: the parts it checked, by unique name (as the views name parts), sorted.
+  repeated string scope_parts = 16;
+  // A scoped check: findings that name a copper pour (a zone's fill) are not looked at; only a full DRC
+  // finds them. Always true for a scoped check, false for a full DRC.
+  bool pour_findings_not_checked = 17;
+  // A scoped check of a part that carries a keepout, or on a board whose rules find things by place
+  // (intersectsArea and the like): how many items under it were judged again (the place view). Their
+  // findings are in `findings` too. 0 otherwise.
+  int32 place_view_items = 18;
+  // Overlaps of estimated courtyards (checker "model", type "estimated_courtyards_overlap", always
+  // SEVERITY_WARNING): two parts on one side, at least one with no courtyard of its own, whose estimated
+  // courtyard boxes (from the body lines and pads, the model's) overlap. Since M5-T13 (B600) a part with no
+  // courtyard of its own that has no pad at all, or exactly one pad that is a plated through hole (a via made a
+  // footprint), gets no estimated courtyard here and is in no pair; a one-pad SMD part and a bare hole still are.
+  // Estimated, not a KiCad rule: KiCad's DRC skips a part with no courtyard. Never in findings, errors, warnings or counts. A scoped check: the
+  // pairs with a part of the scope. max_findings_per_type keeps that many; ids "est-1", ...
+  repeated Finding estimated_findings = 19;
+  int32 estimated_count = 20;                  // all of them, whatever max_findings_per_type kept
+  // A scoped check: findings its near view found that name none of the parts checked (nor their place view),
+  // so they aren't given. They are real findings of nearby items, which a full DRC lists; never counted above.
+  int32 near_findings_not_shown = 21;
+  PourAge pours = 22;                          // M5-T9: how old the pours' fills are at the revision checked
+}
+
+// M5-T8b: what a check covered (CheckReport.scope).
+enum CheckScope {
+  CHECK_SCOPE_UNSPECIFIED = 0;
+  CHECK_SCOPE_FULL = 1;                        // the whole board
+  CHECK_SCOPE_ITEMS = 2;                       // the parts named (RunDrcRequest.items)
+  CHECK_SCOPE_REGION = 3;                      // the parts whose box meets the region
+  CHECK_SCOPE_EDIT = 4;                        // M5-T9: what an edit changed (ApplyResult.check)
+}
+
+// M5-T8b: why a check did not look for a type.
+enum NotCheckedReason {
+  NOT_CHECKED_REASON_UNSPECIFIED = 0;
+  NOT_CHECKED_REASON_FULL_DRC_ONLY = 1;        // a scoped check can't promise it; only a full DRC checks it
+  NOT_CHECKED_REASON_PENDING_REFILL = 2;       // it is about pour fills: a full DRC after a refill checks it
+  // A part of the scope carries a board edge (a shape on Edge.Cuts or Margin): the types that read the board
+  // outline involve items far from the part (and after an edit that moved it, every item)
+  NOT_CHECKED_REASON_BOARD_EDGE = 3;
+  NOT_CHECKED_REASON_FROM_TO_RULE = 4;         // a rule uses fromTo(), whose answer only a full DRC can give
+  NOT_CHECKED_REASON_RULES_UNREADABLE = 5;     // the board's rules file didn't read: which rules hold isn't known
+  // It compares the board with its schematic (KiCad's schematic parity), and perfboard has no schematic yet: no
+  // DRC of ours, full or scoped, looks for it
+  NOT_CHECKED_REASON_NEEDS_SCHEMATIC = 6;
+  // M8b-T8, ERC: it needs the footprint libraries, which the schematic worker doesn't load yet (BACKLOG B513);
+  // KiCad would check it, so a finding of it may be missing
+  NOT_CHECKED_REASON_NEEDS_FOOTPRINTS = 7;
+}
+
+// M5-T8b: one type a check did not look for (CheckReport.types_not_checked).
+message TypeNotChecked {
+  string type = 1;                             // KiCad's rule key, as Finding.type
+  NotCheckedReason reason = 2;
+  string why = 3;                              // the reason in plain words, and what to do
+}
+
+// M5-T6: one footprint library whose parts the library checks couldn't compare (CheckReport.libraries_not_checked).
+message LibraryNotChecked {
+  string library = 1;                          // the library's name, as the parts' footprint IDs give it
+  string reason = 2;                           // why, a fixed text the same on every machine, e.g. "not in the
+                                               // project's library table" or "can't be read" (M5-T13, B449:
+                                               // KiCad's own error text, which can name a folder of this
+                                               // machine, is not carried)
+  int32 parts = 3;                             // how many parts name it
+}
+
+enum AnalysisKind {
+  ANALYSIS_KIND_UNSPECIFIED = 0;
+  ANALYSIS_KIND_RETURN_PATH = 1;        // task 21: signals crossing plane gaps / reference changes
+  ANALYSIS_KIND_LOOP_AREA = 2;          // task 21: current loops (switching supplies, fast signals)
+  ANALYSIS_KIND_EMC_RISK = 3;           // task 21/25: combined fast estimate (edges, clocks, stitching)
+  ANALYSIS_KIND_IR_DROP = 4;            // task 19/25: voltage drop + current density on power nets
+  ANALYSIS_KIND_THERMAL = 5;            // task 22: hot-spot estimate from power dissipation
+  ANALYSIS_KIND_CROSSTALK = 6;          // task 25: parallel run length / spacing estimate
+  ANALYSIS_KIND_IMPEDANCE_CHECK = 7;    // task 25: routed width/gap vs target impedance
+  ANALYSIS_KIND_DFM = 8;                // task 26: fab rules (slivers, acid traps, mask, drills)
+  ANALYSIS_KIND_DFA = 9;                // task 26: assembly (spacing, fiducials, orientation, part support)
+  ANALYSIS_KIND_TESTABILITY = 10;       // task 11: every key net has a test point
+  // M5-T18: tracks too thin for the current their net carries (M5-T17), with each switch node's routed length.
+  // Needs AnalyzeRequest.currents: a net with no current given reads "not checked", never guessed.
+  ANALYSIS_KIND_TOO_THIN = 11;
+}
+
+// M5-T18: Analyze builds LOOP_AREA (the power loops, M5-T14), RETURN_PATH (M5-T16) and TOO_THIN (M5-T17), on the
+// board at the head: our model of it and its copper as it is now (the fills as they are: after a part moved they
+// are the old placement's until a refill, and each report says so). Every answer is an estimate from geometry,
+// never a measurement or a promise: each report carries what it estimates, its own choices (heuristics), what
+// it can't know and its sources, as fields. Any other kind, UNSPECIFIED too: UNIMPLEMENTED, UNSUPPORTED_ANALYSIS
+// (the hint names the built kinds); nothing is analysed. No kind: INVALID_ARGUMENT, NO_ANALYSIS. A kind named
+// twice is answered once. include_heatmaps: INVALID_ARGUMENT, UNSUPPORTED_FIELD (no heat maps are made).
+// Reads only: the journal, the fingerprint and the next KiCad ID drawn are the same with it or without.
+message AnalyzeRequest {
+  BranchRef branch = 1;
+  repeated AnalysisKind kinds = 2;
+  // No scope, or `full`: the whole board. A scope keeps the findings it names; each report counts those it
+  // left out (AnalysisReport.left_out_by_scope). A scope that meets nothing is a normal answer with empty lists.
+  // - `region` (board axes, nm; min at most max, edges included): a loop when one of its pads' centres lies in
+  //   it (the chip's switch, input and ground pins, the capacitor's two pads, the inductor's pads) or one of its
+  //   two straight lines (capacitor + to the chip's pin, the chip's ground pin to capacitor -) meets it; a
+  //   return-path gap when its stretch meets it (the two straight lines start-middle-end); a layer change when
+  //   its via does; a too-thin check (a net on a layer) when one of that net's tracks on that layer meets it,
+  //   and its verdict is still about the net's narrowest track on that layer, which may lie outside the region;
+  //   a switch node when one of its net's tracks or pads does.
+  // - `items`: parts (by refdes: every part sharing it; by unique name; by a part's uuid) and nets (by name).
+  //   A finding is named when one of its parts is named (a loop's chip, capacitor or inductor; for return path
+  //   and too thin, a part with a pad on the finding's net) or one of its nets is (a loop's switch, input or
+  //   ground net; a gap's net, its plane nets or its far plane's; a layer change's net and plane nets; a
+  //   too-thin check's net). RETURN_PATH lists in full what is named by its own net (or a part with a pad on
+  //   it); a finding named only by a plane net (naming GND names every gap over a GND plane) is listed only
+  //   when likely fast, the others counted in slow_gaps_not_listed and slow_changes_not_listed. A group or a
+  //   region name: INVALID_ARGUMENT, REF_KIND_NOT_ALLOWED; a part or net the board hasn't: NOT_FOUND,
+  //   UNKNOWN_REF; an empty list: INVALID_ARGUMENT, EMPTY_QUERY.
+  oneof scope { bool full = 3; Box2 region = 4; ItemSet items = 5; }
+  bool include_heatmaps = 6;                   // images for review + vision models (not built: refused)
+  // M5-T18 (B792): the currents for TOO_THIN, each with its source; for this call only (nothing is remembered).
+  // A name given twice: the first counts, the second is named in TooThinReport.given_twice.
+  repeated NetCurrent currents = 7;
+  // M5-T18: RETURN_PATH lists the findings on nets a name calls likely fast first; the others ("slow" here: no
+  // name says they are fast) are only counted and summed in one line (ReturnPathReport.slow_summary) unless
+  // this is set or the scope is `items` and names them by their own net (what is named is listed in full).
+  // Either way the likely fast come first, each group worst first.
+  bool list_slow_findings = 8;
+}
+
+message AnalyzeResult {
+  // Not filled (M5-T18): a map's order on the wire is not fixed (B37), and a CheckReport has no place for an
+  // estimate's limits. Read `reports`.
+  map<string, CheckReport> by_kind = 1;        // key = AnalysisKind name
+  repeated bytes heatmaps = 2;                 // none (include_heatmaps is refused)
+  string summary = 3;                          // one line for each report, in `reports`' order
+  // M5-T18: one report for each kind asked, in AnalysisKind's number order (RETURN_PATH, LOOP_AREA, TOO_THIN).
+  repeated AnalysisReport reports = 4;
+  uint64 revision = 5;                         // the head revision analysed
+  PourAge pours = 6;                           // how old the pours' fills are at that revision
+  CheckScope scope = 7;                        // FULL, REGION or ITEMS
+  // ITEMS: the parts named, by unique name, and the nets, by name; each sorted, once.
+  repeated string scope_parts = 8;
+  repeated string scope_nets = 9;
+}
+
+// M5-T18 (B792): one net's current for TOO_THIN, as `perfboard-engine hello --currents` reads it. Both numbers
+// with their sources (kind, title, locator): one without makes that net "not checked" (SOURCE_MISSING).
+message NetCurrent {
+  string net = 1;                              // the net's name on the board
+  CitedNumber current_ma = 2;                  // a switched or pulsed current: its RMS value
+  CitedNumber temperature_rise_c = 3;          // the most its tracks may rise above the board around them
+}
+
+// M5-T18: one analysis's answer. Every number in it is an estimate from the board's geometry (and the given
+// currents), not a measurement; the words below say how far it goes (docs/design/physics-estimates.md).
+message AnalysisReport {
+  AnalysisKind kind = 1;
+  string estimate = 2;                         // what it estimates, and how, in one line
+  repeated string heuristics = 3;              // our own choices, no source behind them, one a line
+  repeated string cant_know = 4;               // what it does not see, one a line
+  repeated Source sources = 5;                 // where its rules and numbers come from, with page and quote
+  string summary = 6;                          // one line: what was found
+  bool fills_stale = 7;                        // it read pour fills made for another placement (refill first)
+  bool stackup_assumed = 8;                    // its heights or copper weights are KiCad's default stackup's
+  string stackup_why_assumed = 9;
+  // Findings of this kind the scope left out (not in the lists): loops for LOOP_AREA, gaps and layer changes
+  // for RETURN_PATH, and for TOO_THIN the checks (a net on a layer) only, not the nets with no current or the
+  // switch nodes it left out.
+  int32 left_out_by_scope = 10;
+  // M5-T19: the most that matters of `cant_know`, in one plain sentence of at most about 220 bytes, for an answer
+  // too short for every line (the MCP tool's default form). Never holds an internal row number.
+  string limits_brief = 14;
+  oneof detail {
+    PowerLoopsReport power_loops = 11;         // LOOP_AREA
+    ReturnPathReport return_path = 12;         // RETURN_PATH
+    TooThinReport too_thin = 13;               // TOO_THIN
+  }
+}
+
+// M5-T18, LOOP_AREA: the power loops (M5-T14), from pad centres and straight lines where the parts stand.
+message PowerLoopsReport {
+  repeated HotLoop hot_loops = 1;              // chips in natural refdes order, then switch nets in pad order
+  repeated PowerLoop decoupling_loops = 2;     // in the capacitors' natural refdes order
+  int64 hot_loop_total_nm = 3;                 // the closed hot loops listed, summed
+  int64 switch_node_total_nm = 4;
+  int64 decoupling_total_nm = 5;
+}
+
+// One switch node of a switching regulator, and its hot loop if measured.
+message HotLoop {
+  string ic = 1;                               // the chip, by unique name
+  string ic_value = 2;
+  string switch_net = 3;
+  string kind = 4;                             // "buck", "buck-boost", "boost", "inverting", "controller"
+  int64 switch_node_nm = 5;                    // straight from the switch pin to the inductor's pad
+  int32 candidates = 6;                        // capacitors that could close the loop
+  PowerLoop loop = 7;                          // unset: not measured (a boost, an inverting converter, a
+                                               // controller) or no capacitor closes it; `why` says which
+  string why = 8;                              // how it was found (pin names: a heuristic)
+}
+
+// One loop: capacitor + pad, the chip's pin, the chip's ground pin, capacitor - pad.
+message PowerLoop {
+  string capacitor = 1;                        // by unique name
+  string capacitor_value = 2;
+  string ic_pin = 3;                           // "U5.29 (PMID)"
+  string ic_ground = 4;
+  int64 length_nm = 5;                         // the two connections, each straight, pad centre to pad centre
+  int64 to_pin_nm = 6;
+  int64 from_ground_nm = 7;
+  int64 pad_gap_nm = 8;                        // between the capacitor's two pads
+  double area_no_plane_mm2 = 9;                // half the length x the pad gap: as if no plane were under it
+}
+
+// M5-T18, RETURN_PATH (M5-T16). The lists hold the findings in the scope: likely fast first, then the others
+// (listed only with list_slow_findings or an items scope), each group worst first. The counts are of the
+// findings in the scope, listed or not; the board's own counts (pieces, vias, unknown nets) are the whole
+// board's.
+message ReturnPathReport {
+  repeated PlaneGap gaps = 1;
+  repeated ReturnLayerChange layer_changes = 2;
+  int32 gap_count = 3;
+  int32 likely_fast_gaps = 4;
+  int32 gaps_with_far_plane = 5;
+  int32 layer_change_count = 6;
+  int32 likely_fast_changes = 7;
+  int32 slow_gaps_not_listed = 8;              // counted, not in `gaps`
+  int32 slow_changes_not_listed = 9;           // counted, not in `layer_changes`
+  string slow_summary = 10;                    // those not listed, summed in one line; "" when none
+  int32 signal_pieces = 11;                    // straight pieces of signal tracks checked (whole board)
+  int32 pieces_with_no_plane = 12;             // not checked: no plane layer next to theirs
+  int32 signal_vias_changing = 13;
+  int32 vias_with_no_plane_near = 14;          // not checked: a layer with no plane fill near the via
+  repeated string unknown_nets = 15;           // nets no name rule places, with tracks: not checked
+  bool has_tracks = 16;                        // false: the board has no tracks, nothing was checked
+  int32 plane_zones_unfilled = 17;             // ground or power pours with no fill: no plane seen there
+}
+
+// A stretch of a signal track with no plane fill under its centre line on its reference layers.
+message PlaneGap {
+  string net = 1;
+  string layer = 2;                            // the track's, by KiCad's name
+  repeated string reference_layers = 3;        // its plane-layer neighbours, nearest first
+  string kind = 4;                             // "split", "void" or "off-plane"
+  Vec2 start = 5;                              // the stretch's two ends along the track
+  Vec2 end = 6;
+  Vec2 middle = 7;                             // where its reaches are measured from
+  int64 length_nm = 8;                         // along the track
+  optional int64 reach_left_nm = 9;            // to the first plane fill each way; unset: none that way
+  optional int64 reach_right_nm = 10;
+  optional int64 way_round_nm = 11;            // how far the return must go round; unset: no way round
+  int64 height_nm = 12;                        // to the nearest reference plane
+  int64 band_nm = 13;                          // 6.31 x the height: 90 % of the return current (heuristic)
+  repeated string plane_nets = 14;             // the plane nets at its ends
+  FarPlane far_plane = 15;                     // unset: none; named, not judged
+  string likely_fast = 16;                     // why a name calls the net fast (heuristic); "": none does
+  string why = 17;
+}
+
+// A ground or power plane beyond the track's neighbour layer, under a whole gap: the return may run there;
+// whether it can reach it (a via or a capacitor near each end) is not judged.
+message FarPlane {
+  string layer = 1;
+  string net = 2;
+  int64 height_nm = 3;                         // from the track's layer
+}
+
+// A signal via between two layers that share no plane, with no return via (or capacitor) near.
+message ReturnLayerChange {
+  string net = 1;
+  Vec2 at = 2;
+  string from_layer = 3;                       // the upper of the two in the stack
+  string to_layer = 4;
+  string from_reference = 5;                   // the plane layer next to each, with a fill near the via
+  string from_plane_net = 6;
+  string to_reference = 7;
+  string to_plane_net = 8;
+  optional int64 nearest_return_nm = 9;        // the nearest via or capacitor that would close it; unset: none
+  string likely_fast = 10;
+  string why = 11;
+}
+
+// M5-T18, TOO_THIN (M5-T17): each given net's narrowest track on each layer against the width its current
+// needs (calc::CalculateTrackWidth, the Calculate RPC's TRACK_WIDTH). Nets with no current are named, never
+// judged.
+message TooThinReport {
+  // Too thin first (worst first), then covered by their own copper, then wide enough, then not checked.
+  repeated TrackWidthCheck checks = 1;
+  int32 too_thin_count = 2;
+  int32 covered_count = 3;
+  int32 wide_enough_count = 4;
+  int32 not_checked_count = 5;
+  repeated string nets_with_no_current = 6;    // nets with tracks and no current given: not checked, by index
+  repeated string given_not_on_board = 7;      // in the given order
+  repeated string given_with_no_tracks = 8;
+  repeated string given_twice = 9;
+  int32 tracks_with_no_net = 10;
+  bool fills_used_for_cover = 11;              // the own-copper test read the fills (not when stale)
+  bool pads_used_for_cover = 12;               // ... and the pads (read only when currents are given)
+  repeated Source method_sources = 13;         // the calculator's sources, each once
+  repeated string method_warnings = 14;
+  repeated SwitchNodeRoute switch_nodes = 15;  // each switch node LOOP_AREA finds, with its routed length
+}
+
+// One given net on one copper layer.
+message TrackWidthCheck {
+  string net = 1;
+  string layer = 2;
+  bool outer = 3;
+  // "too thin", "covered by its own copper: not judged", "wide enough" or "not checked".
+  string verdict = 4;
+  CitedNumber current_ma = 5;                  // as given
+  CitedNumber temperature_rise_c = 6;
+  CitedLength copper_thickness = 7;            // the stackup's, with its source
+  bool copper_outside_fit = 8;                 // outside 0.5 to 3 oz, the weights the fit was made from
+  TrackSpan narrowest = 9;
+  int32 tracks = 10;
+  int64 track_length_nm = 11;
+  int32 zero_length_tracks = 12;
+  optional int64 needed_width_nm = 13;         // unset: not checked
+  string needed_width_formula = 14;
+  Source needed_width_source = 15;
+  optional double rise_at_narrowest_c = 16;    // a figure of the fit for a long track, not a temperature
+  bool rise_far_outside_fit = 17;              // over 3 x the allowed rise: read as far too thin (heuristic)
+  repeated TrackSpan thin_tracks = 18;         // every track narrower than needed that counts
+  int64 thin_length_nm = 19;
+  int32 covered_thin_tracks = 20;              // narrower than needed, but on the net's own pad or fill
+  bool pour_on_layer = 21;                     // the net has a pour on this layer: it carries current too
+  string why = 22;
+}
+
+// One track (a segment, or an arc along its circle).
+message TrackSpan {
+  Vec2 start = 1;
+  Vec2 end = 2;
+  int64 width_nm = 3;
+  int64 length_nm = 4;
+  bool arc = 5;
+}
+
+// A switch node's routed length: its net's tracks only (its pours, its vias' barrels and the pads left out).
+message SwitchNodeRoute {
+  string ic = 1;
+  string net = 2;
+  int64 straight_nm = 3;                       // LOOP_AREA's straight line
+  int64 routed_nm = 4;
+  int32 tracks = 5;
+  int32 vias = 6;
+  optional int64 narrowest_width_nm = 7;       // unset: no tracks
+  repeated string pour_layers = 8;             // where the net has a pour
+}
+
+message DesignMetrics {
+  // schematic
+  int32 symbol_count = 1;
+  int32 erc_errors = 2;
+  bool schematic_board_in_sync = 3;
+  // board
+  int32 unrouted_connections = 10;
+  int64 ratsnest_length_nm = 11;
+  int64 routed_length_nm = 12;
+  int32 via_count = 13;
+  double board_area_mm2 = 14;          // the outline's area, cut-outs taken out (D1-T17d); 0 with no closed outline
+  double placement_density = 15;
+  optional int32 drc_errors = 16;     // unset: no DRC at this revision (never a false "0 errors")
+  optional int32 drc_warnings = 17;
+  PourAge pours = 18;                  // M5-T9: how old the copper pours' fills are (unrouted_connections on
+                                       // nets with pours counts through them)
+  // M5-T15 (the harness's item 27): copper a placement can break besides tracks (routed_length_nm) and vias
+  // (via_count). Set by GetMetrics and in SessionInfo.metrics; unset in an ApplyResult's metrics.
+  optional int32 zone_count = 19;          // the board's copper zones: not rule areas, teardrops or a part's own
+  // Of them, those with fill copper on a layer now (a refill fills the rest). A stale fill counts too: after a
+  // part moved, `pours` says the fills are stale until a refill.
+  optional int32 filled_zone_count = 25;
+  // Footprints whose copper reaches past their pads: a shape or a zone of their own on a copper layer (a net
+  // tie, an antenna, a stub). Moving one moves that copper with it.
+  optional int32 parts_with_copper = 26;
+  // quality estimates
+  map<string, double> loop_areas_mm2 = 20;
+  int32 return_path_breaks = 21;
+  double worst_ir_drop_mv = 22;
+  double hottest_estimate_c = 23;
+  double emc_risk_score = 24;
+  // cost
+  double est_unit_cost_usd = 30;
+  map<string, double> extra = 40;
+}
+
+// ═════════════════════════ Observation & review (27) ═════════════════════════
+
+message QueryRequest {
+  BranchRef branch = 1;
+  oneof q {
+    ItemSet items = 2;
+    Box2 region = 3;
+    string net = 4;
+    bool unrouted = 5;
+    bool constraints = 6;              // all constraints + whether satisfied
+    bool regions = 7;
+    // M8b-T8 (B52): a schematic session's sheet, by its path ("/", "/power/") or name ("power"; "" or "/": the
+    // root): items_json is {"sheet", "sheets", "parts": [{ref, value, lib_id, footprint, pins}], "nets": [{name,
+    // pins (on this sheet, "R1.2"), pins_elsewhere}], "labels": [{kind (global, local, hierarchical, power), text,
+    // x_nm, y_nm}], "no_connect": ["R1.2"]}, each list capped at max_items with "more_<key>"; an unknown sheet:
+    // NOT_FOUND, UNKNOWN_SHEET (the hint lists them). On a board session: WRONG_SESSION_KIND.
+    string sheet = 8;
+    bool decoupling = 10;              // D1-T9: power and ground nets, decoupling pairs, unpaired capacitors
+  }
+  int32 max_items = 9;                 // 0: the engine's default cap
+}
+message QueryResponse { bytes items_json = 1; string summary = 2; }   // compact JSON for LLM context
+
+// A picture of the board (D1-T3). Unset fields take the defaults below.
+message RenderRequest {
+  BranchRef branch = 1;
+  enum View { VIEW_UNSPECIFIED = 0; VIEW_BOARD = 1; VIEW_SCHEMATIC = 2; VIEW_BOARD_3D = 3; }
+  // unset = board; 3D (not planned) is refused. M8b-T8: VIEW_SCHEMATIC on a schematic session draws one sheet
+  // (`sheet`) by KiCad's plotter, as `kicad-cli sch export png|svg` does: the whole page with its frame; width_px
+  // (PNG) as for the board, the real size and dpi come back, `region` is the page in nm; layers, highlight_nets,
+  // annotate_findings, mark_decoupling, mark_fixed_parts and region are refused (UNSUPPORTED_FIELD).
+  View view = 2;
+  Box2 region = 3;                     // in nm; unset = the board outline and every footprint, plus 1 mm
+  repeated int32 layers = 4;           // KiCad layer numbers, the first at the bottom; unset = B.Cu, F.Cu,
+                                       // F.Silkscreen, Edge.Cuts (a view from the top)
+  // D1-T15: KiCad's net names, at most 8, each drawn in its own bright colour in this order (yellow, cyan,
+  // violet, lime, blue, teal, sand, pale blue; the summary names them); the rest of the chosen layers is dimmed.
+  // A name the board doesn't have: UNKNOWN_NET, with the closest names as the hint; the shown form of a name two
+  // nets share: AMBIGUOUS_NET (OpenFacts.read_alike_nets).
+  repeated string highlight_nets = 5;
+  string sheet = 6;                    // VIEW_SCHEMATIC (M8b-T8): as QueryRequest.sheet; "" the root
+  int32 width_px = 7;                  // PNG: 0 = 1,600; at most 8,000 (the real size comes back)
+  enum Format { FORMAT_UNSPECIFIED = 0; FORMAT_PNG = 1; FORMAT_SVG = 2; }
+  Format format = 8;                   // unset = PNG
+  // D1-T15: a ring and the rule's name at each DRC error inside the picture, at most 100 (a full DRC runs
+  // first). Warnings aren't marked, nor types KiCad stopped counting (the summary names them).
+  bool annotate_findings = 9;
+  // D1-T15: a line from each decoupling capacitor's power pad to its IC power pin (the query's decoupling
+  // pairs): green up to 3 mm, amber up to 10 mm, red beyond; a guessed pair dashed.
+  bool mark_decoupling = 10;
+  // D1-T15: the parts a placement job keeps in place by default, outlined: solid for a firm reason (locked, no
+  // pads, on the board edge, at an angle off the 0.1° grid), dashed for a guess (a connector, a mounting hole, a
+  // test point, a keepout's owner).
+  bool mark_fixed_parts = 11;
+}
+message RenderResponse {
+  bytes image = 1;                     // the PNG or SVG file's contents
+  int32 width_px = 2;                  // PNG: the real size (the resolution is a whole number of dpi); SVG: 0
+  int32 height_px = 3;
+  int32 dpi = 4;                       // PNG only
+  repeated int32 layers = 5;           // KiCad layer numbers drawn, in order (the first at the bottom)
+  repeated string layer_names = 6;     // the board's names for them
+  Box2 region = 7;                     // the part of the board drawn, in nm
+  string summary = 8;                  // one line for the AI, e.g. "PNG 1600 x 1168 px, 401 dpi, ..."; with marks,
+                                       // what was marked (counts by colour, by reason); since M5-T9, on a board
+                                       // with pours, how old the pours drawn are ("STALE since revision N")
+  int32 findings_marked = 9;           // D1-T15 (annotate_findings): the DRC errors marked
+  int32 drc_errors = 10;               // D1-T15 (annotate_findings): the DRC errors on the whole board
+}
+
+message ReviewBundle {                       // everything a reviewer (human or AI) needs
+  repeated bytes schematic_pages = 1;
+  repeated bytes layer_images = 2;
+  bytes board_3d_image = 3;
+  CheckReport erc = 4;
+  CheckReport drc = 5;
+  AnalyzeResult analysis = 6;
+  DesignMetrics metrics = 7;
+  repeated string open_constraints = 8;      // constraints not yet satisfied
+  string summary = 9;
+}
+
+// ═════════════════════════════ Outputs (28) ═════════════════════════════
+
+// D1-T17d: only "kicad" is built: `files` holds the board (<name>.kicad_pcb), its project (.kicad_pro, and the
+// local view settings .kicad_prl) and its rules file (.kicad_dru, if the board has one), at the head, as
+// KiCad's "Save a Copy" writes them; nothing is written on the engine's machine. Any other format:
+// NOT_IMPLEMENTED (planned for M8c). An answer over the server's message limit: RESOURCE_EXHAUSTED.
+// M8b-T8: on a schematic session, "kicad" gives the schematic at the head as KiCad's save writes it: every sheet
+// (.kicad_sch) and the project file (.kicad_pro), by their names in the copy (a new schematic's root files named
+// after NewSchematic.name); no .kicad_prl. kicad_target and accept_loss are refused there (UNSUPPORTED_FIELD: the
+// schematic for an older KiCad is M8b-3, B511); the notes are in `warnings`.
+message ExportRequest {
+  BranchRef branch = 1;
+  repeated string formats = 2;               // "kicad", "gerber", "drill", "bom", "cpl", "ipc2581", "odb", "step", "pdf_schematic", "assembly_drawing"
+  string fab_preset = 3;                     // "jlcpcb_assembly"
+  // L1-T3: the "kicad" files also for an older KiCad, through KiCad's own "export to an older version" (the
+  // downgrade of our pinned KiCad): "KiCad 9.0" or "9.0" (board file 20241229), "KiCad 10.0" or "10.0"
+  // (20260206); KiCad's names, any case. Empty: the newest format only. The newest-format files are in
+  // ExportResponse.files in every case. Another name: INVALID_ARGUMENT, UNKNOWN_KICAD_TARGET (the hint lists
+  // the names).
+  string kicad_target = 4;
+  // KiCad's --force: write the older files even where KiCad must approximate or leave out something. Without
+  // it such a board is refused for that target, and the answer's report says what would change; nothing is
+  // forced in silence. Only with kicad_target (else INVALID_ARGUMENT, UNSUPPORTED_FIELD).
+  bool accept_loss = 5;
+}
+message ExportResponse {
+  map<string, bytes> files = 1;              // the newest format (our pinned KiCad's), always
+  repeated string warnings = 2;
+  KicadDowngrade downgrade = 3;              // L1-T3: set when ExportRequest.kicad_target asked for one
+}
+
+// L1-T3: the board for an older KiCad, as KiCad's own downgrade makes it, in the steps of its `kicad-cli pcb
+// downgrade`: a private copy of the board read from the newest-format file (the session's board is never
+// touched), sorted feature by feature into keep, approximate, leave out or block; refused if blocked, or if
+// lossy without accept_loss; then written with that release's own writer and read back, refused if the text
+// still holds a word the release can't read. The project (.kicad_pro) and its rules file (.kicad_dru) go
+// through KiCad's own downgrade of them too, into the same report; KiCad's view settings (.kicad_prl) stay
+// behind, as in KiCad's own project export.
+message KicadDowngrade {
+  enum Outcome {
+    OUTCOME_UNSPECIFIED = 0;
+    OUTCOME_WRITTEN = 1;             // `files` holds the board for the target; `changes` lists what changed
+                                     // (empty unless accept_loss let KiCad approximate or leave out something)
+    OUTCOME_REFUSED_LOSS = 2;        // KiCad would approximate or leave out what `changes` lists; nothing
+                                     // written; ask again with accept_loss to write it anyway. Also when KiCad's
+                                     // second look (on the copy it writes, with the project loaded) finds a loss
+                                     // or block its first did not: `changes` then lists only those
+    OUTCOME_REFUSED_BLOCKED = 3;     // the target can't hold a feature at all (`changes`, kind BLOCK)
+    OUTCOME_REFUSED_NO_RULE = 4;     // nothing kept: the file KiCad wrote and read back held a word the target
+                                     // can't read (KiCad: "this feature has no downgrade rule yet"); `reason`
+                                     // names it
+  }
+  string target = 1;                 // KiCad's name for it: "KiCad 9.0"
+  int32 file_version = 2;            // the board file version the target reads: 20241229
+  Outcome outcome = 3;
+  // Written only: <name>.kicad_pcb, and <name>.kicad_pro and <name>.kicad_dru if the export had them, under the
+  // same names as ExportResponse.files.
+  map<string, bytes> files = 4;
+  repeated DowngradeChange changes = 5;  // KiCad's report, in its order: what it approximates, leaves out or blocks
+  string reason = 6;                 // a refusal in one line, KiCad's own words where it has them; "" if written
+  // What the engine judged no loss, and why, one line each. B487: KiCad's loader gives every via of a file older
+  // than 20250228 an explicit "off" for its via protection, and KiCad's report counts any set value as a loss;
+  // for a target without via protection (KiCad 9.0) a via whose values are all "off" is not counted, and this
+  // says how many. A via with protection "on" stays in `changes`.
+  repeated string notes = 7;
+}
+
+// One line of KiCad's compatibility report (L1-T3): a kind of feature the target can't hold as it is.
+message DowngradeChange {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_APPROXIMATE = 1;            // made into a simpler thing the target has (KiCad: "approximate")
+    KIND_LEAVE_OUT = 2;              // no equivalent: left out (KiCad: "drop")
+    KIND_BLOCK = 3;                  // can't be represented: the target is refused
+  }
+  Kind kind = 1;
+  string feature = 2;                // KiCad's name for it: "Barcodes", "Net chains", "Custom DRC rule 'x'"
+  string detail = 3;                 // KiCad's note, e.g. what it is made into; may be empty
+  int32 count = 4;                   // how many
+}
+
+message EvidencePack {
+  CheckReport final_erc = 1;
+  CheckReport final_drc = 2;                 // full, no rules disabled
+  AnalyzeResult final_analysis = 3;
+  repeated Decision decisions = 4;           // journal: op + rationale + sources
+  repeated FootprintCheck footprint_checks = 5;
+  repeated SimResult simulations = 6;
+  repeated string test_points = 7;
+  DesignMetrics metrics = 8;
+  string engine_version = 9;
+  uint64 seed = 10;
+  uint64 revision = 11;                      // replay journal to reproduce exactly
+  string revision_tag = 12;                  // "Rev A"
+}
+
+message Decision {
+  uint64 revision = 1;
+  string intent = 2;
+  string rationale = 3;
+  repeated Source sources = 4;
+  repeated ItemRef items = 5;
+}
+
+// ═══════ Request and response messages ═══════
+// One request and one response message per RPC (buf STANDARD, M3-T13). Most just wrap the
+// domain message, so domain types (Transaction, ApplyResult, ...) keep their names.
+message OpenSessionResponse { SessionInfo session_info = 1; }
+message CloseSessionRequest {
+  SessionRef session_ref = 1;
+  // D1-T17d: close only if the head is this revision; else STALE_REVISION (FAILED_PRECONDITION) and the session
+  // stays open, so a change another client made is never thrown away unseen. Unset: close at any revision.
+  optional uint64 expect_revision = 2;
+}
+message CloseSessionResponse {}
+message CreateBranchResponse { BranchInfo branch_info = 1; }
+message ListBranchesRequest { SessionRef session_ref = 1; }
+message PromoteBranchRequest { BranchRef branch_ref = 1; }
+message PromoteBranchResponse { BranchInfo branch_info = 1; }
+message DiscardBranchRequest { BranchRef branch_ref = 1; }
+message DiscardBranchResponse {}
+message UndoResponse { ApplyResult apply_result = 1; }
+message TagRevisionResponse {}
+message DiffRevisionsResponse { DesignDiff design_diff = 1; }
+message GetSessionInfoRequest {
+  SessionRef session_ref = 1;
+  bool with_fingerprint = 2;           // also SessionInfo.hashes: KiCad writes the board in memory to hash it
+                                       // (3-84 ms on our test boards, about 1.5 s on an 81 MB board)
+}
+message GetSessionInfoResponse { SessionInfo session_info = 1; }
+message GetJournalRequest { SessionRef session_ref = 1; }
+message GetJournalResponse {
+  JournalBlob journal_blob = 1;
+  // When this engine committed each journal entry (D1-T17d), in entry order: UTC milliseconds since
+  // 1970-01-01. Kept beside the journal, never in it: the same requests give the same journal_blob, byte for
+  // byte. A journal saved to a file and replayed has no times.
+  repeated int64 committed_unix_ms = 2;
+}
+message VerifyFootprintResponse { FootprintCheck footprint_check = 1; }
+message ApplySchematicRequest { SchematicTransaction schematic_transaction = 1; }
+message ApplySchematicResponse { ApplyResult apply_result = 1; }
+message LayoutSchematicResponse { ApplyResult apply_result = 1; }
+message RunErcResponse { CheckReport check_report = 1; }
+message SimulateRequest { SimRequest sim_request = 1; }
+message SimulateResponse { SimResult sim_result = 1; }
+message ImportMechanicalResponse { ApplyResult apply_result = 1; }
+message ApplyRequest { Transaction transaction = 1; }
+message ApplyResponse { ApplyResult apply_result = 1; }
+message OptimizePlacementRequest { PlacementJob placement_job = 1; }
+message OptimizePlacementResponse { JobEvent job_event = 1; }
+message FanoutRequest { FanoutJob fanout_job = 1; }
+message FanoutResponse { JobEvent job_event = 1; }
+message RouteRequest { RouteJob route_job = 1; }
+message RouteResponse { JobEvent job_event = 1; }
+message FinishRequest { FinishJob finish_job = 1; }
+message FinishResponse { JobEvent job_event = 1; }
+message CancelJobRequest { JobRef job_ref = 1; }
+message CancelJobResponse {}
+message RunDrcResponse { CheckReport check_report = 1; }
+message AnalyzeResponse { AnalyzeResult analyze_result = 1; }
+message GetMetricsRequest { BranchRef branch_ref = 1; }
+message GetMetricsResponse { DesignMetrics design_metrics = 1; }
+message BuildReviewBundleRequest { BranchRef branch_ref = 1; }
+message BuildReviewBundleResponse { ReviewBundle review_bundle = 1; }
+message BuildEvidencePackRequest { BranchRef branch_ref = 1; }
+message BuildEvidencePackResponse { EvidencePack evidence_pack = 1; }

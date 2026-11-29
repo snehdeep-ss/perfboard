@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Hard rule: no AI attribution in commits (docs/GIT_CONVENTIONS.md, "No AI attribution lines").
+msg_file="$1"
+if grep -qiE '^(co-authored-by|generated-by|signed-off-by):.*(claude|anthropic|openai|copilot|gpt|codex)|generated with \[?claude|🤖 generated' "$msg_file"; then
+  echo "commit rejected: AI attribution lines are not allowed (docs/GIT_CONVENTIONS.md)." >&2
+  exit 1
+fi

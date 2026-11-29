@@ -1,0 +1,29 @@
+# The build container (L1-F4, BACKLOG B495): the compilers and libraries that build perfboard-engine, on the same
+# base and the same day of Ubuntu's archive as the image (packaging/Dockerfile), so the engine is built against the
+# very libraries it runs with. packaging/make-image.sh builds this image once (Podman keeps it), then runs the
+# engine's build in it with the checkout mounted at /srv/perfboard: no file of the build holds the build machine's
+# home folder or its user's name. The same container is the from-source build of exit check 10 (packaging/README.md).
+# The context holds one file, scripts/install-deps.sh, staged by make-image.sh: the package list is kept in one place.
+
+# The same two lines as in packaging/Dockerfile: make-image.sh refuses to build if they differ.
+ARG BASE=docker.io/library/ubuntu:24.04@sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8
+ARG UBUNTU_SNAPSHOT=20261118T000000Z
+
+# apt reaches the snapshot over https, so it needs the certificate authorities first (as in packaging/Dockerfile).
+FROM ${BASE} AS certificates
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
+
+FROM ${BASE}
+ARG UBUNTU_SNAPSHOT
+ENV DEBIAN_FRONTEND=noninteractive
+RUN printf 'APT::Snapshot "%s";\n' "${UBUNTU_SNAPSHOT}" > /etc/apt/apt.conf.d/50perfboard-snapshot
+COPY install-deps.sh /usr/local/share/perfboard-install-deps.sh
+# git: the build reads the commits it is made from. The certificates are read through a build mount and the apt
+# setting that names them is removed again, so the layer holds neither.
+RUN --mount=type=bind,from=certificates,source=/etc/ssl/certs,target=/run/live-certs \
+    printf 'Acquire::https::CaInfo "/run/live-certs/ca-certificates.crt";\n' > /etc/apt/apt.conf.d/51perfboard-certs \
+    && apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && bash /usr/local/share/perfboard-install-deps.sh \
+    && rm /etc/apt/apt.conf.d/51perfboard-certs \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /srv/perfboard

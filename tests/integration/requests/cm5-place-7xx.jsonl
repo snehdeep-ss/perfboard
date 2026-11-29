@@ -1,0 +1,7 @@
+# perfboard-engine run requests for third_party/kicad/demos/cm5_minima/CM5_MINIMA_3.kicad_pcb (L1-P1): smoke's cm5 job
+# that places clean. From the board as shipped, the job moves only C701 to C712 and R701 to R707 (19 parts);
+# its winner has no copper finding (the copper check commits it on its first try). cm5-scramble.jsonl, the
+# other cm5 job, is refused for copper (B754).
+# Revision 1: the search's winner.
+{"optimize_placement":{"intent":"place the 19 resistors and capacitors of block 7xx","seed":1,"seeds":8,"movable":[{"refdes":"C701"},{"refdes":"C702"},{"refdes":"C703"},{"refdes":"C704"},{"refdes":"C705"},{"refdes":"C706"},{"refdes":"C707"},{"refdes":"C708"},{"refdes":"C709"},{"refdes":"C710"},{"refdes":"C711"},{"refdes":"C712"},{"refdes":"R701"},{"refdes":"R702"},{"refdes":"R703"},{"refdes":"R704"},{"refdes":"R705"},{"refdes":"R706"},{"refdes":"R707"}]}}
+{"journal": {}}

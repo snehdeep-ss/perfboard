@@ -1,0 +1,356 @@
+{
+  "about": "average_current's worked examples (SK-T7): each a Calculate request and the numbers its source prints, each within half its last printed digit. docs/research/calc-sources/README.md has the pages and quotes.",
+  "examples": [
+    {
+      "example": "TI SWRA478D Eq. 4, p. 24: ((1 s − 2.425 ms) × 0.965 µA + 2.425 ms × 3.619 mA) / 1 s = 9.74 µA",
+      "request": {
+        "average_current": {
+          "states": [
+            {
+              "name": "connection event",
+              "current_ma": {"value": 3.619, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "Eq. 4, p. 24"}},
+              "duration_ms": {"value": 2.425, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "Eq. 4, p. 24"}}
+            },
+            {
+              "name": "standby",
+              "current_ma": {"value": 0.000965, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "Eq. 4, p. 24"}},
+              "duration_ms": {"value": 997.575, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "Eq. 4, p. 24"}}
+            }
+          ]
+        }
+      },
+      "printed": [
+        {"at": "/average_current/average_ma", "value": 0.00974, "within": 5e-06},
+        {"at": "/average_current/peak_ma", "value": 3.619, "within": 0.0005},
+        {"at": "/average_current/cycle_ms", "value": 1000, "within": 0.0005}
+      ]
+    },
+    {
+      "example": "TI SWRA478D spreadsheet, p. 24, Activity 2 (connected): 2425 µs, \"Average Current draw during connection event [mA] 3,619931546\"",
+      "request": {
+        "average_current": {
+          "states": [
+            {
+              "name": "Re-charge",
+              "current_ma": {"value": 3.13, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.083, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Wake Up & Pre-processing",
+              "current_ma": {"value": 3.31, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.931, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Preparation for Recieve",
+              "current_ma": {"value": 3.56, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.261, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Recieve (RX)",
+              "current_ma": {"value": 6.43, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.236, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "RX to TX transition",
+              "current_ma": {"value": 5.27, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.141, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Transmit (TX)",
+              "current_ma": {"value": 7.1, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.095, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Post-Processing (RF)",
+              "current_ma": {"value": 3.49, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.394, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Device goes to Standby",
+              "current_ma": {"value": 0.696, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.284, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            }
+          ]
+        }
+      },
+      "printed": [
+        {"at": "/average_current/average_ma", "value": 3.619931546, "within": 5e-10},
+        {"at": "/average_current/cycle_ms", "value": 2.425, "within": 0.0005}
+      ]
+    },
+    {
+      "example": "TI SWRA478D spreadsheet, p. 24, Activity 2 with 0.965 µA standby to 1000 ms: \"Average current draw accounting for sleep [mA] 0,009741\"",
+      "request": {
+        "average_current": {
+          "states": [
+            {
+              "name": "Re-charge",
+              "current_ma": {"value": 3.13, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.083, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Wake Up & Pre-processing",
+              "current_ma": {"value": 3.31, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.931, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Preparation for Recieve",
+              "current_ma": {"value": 3.56, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.261, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Recieve (RX)",
+              "current_ma": {"value": 6.43, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.236, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "RX to TX transition",
+              "current_ma": {"value": 5.27, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.141, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Transmit (TX)",
+              "current_ma": {"value": 7.1, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.095, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Post-Processing (RF)",
+              "current_ma": {"value": 3.49, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.394, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Device goes to Standby",
+              "current_ma": {"value": 0.696, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.284, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Standby",
+              "current_ma": {"value": 0.000965, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 997.575, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            }
+          ]
+        }
+      },
+      "printed": [
+        {"at": "/average_current/average_ma", "value": 0.009741, "within": 5e-07}
+      ]
+    },
+    {
+      "example": "TI SWRA478D spreadsheet, p. 24, Activity 1 (advertising): 4071 µs, \"Average Current draw during advertising event [mA] 4,27908\"",
+      "request": {
+        "average_current": {
+          "states": [
+            {
+              "name": "Re-Charge",
+              "current_ma": {"value": 1.6, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.083, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Wake Up & Pre-Processing",
+              "current_ma": {"value": 3.39, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.898, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Radio Preparation",
+              "current_ma": {"value": 3.77, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.22, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Transmit (TX) 1",
+              "current_ma": {"value": 7.19, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.202, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "TX to RX transition 1",
+              "current_ma": {"value": 4.43, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.111, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Recieve (RX) 1",
+              "current_ma": {"value": 6.34, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.184, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "RX to TX transition 1",
+              "current_ma": {"value": 3.4, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.37, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Transmit (TX) 2",
+              "current_ma": {"value": 7.09, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.202, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "TX to RX transition 2",
+              "current_ma": {"value": 4.54, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.111, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Recieve (RX) 2",
+              "current_ma": {"value": 6.39, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.184, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "RX to TX transition 2",
+              "current_ma": {"value": 3.36, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.37, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Transmit (TX) 3",
+              "current_ma": {"value": 6.87, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.202, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "TX to RX transition 3",
+              "current_ma": {"value": 4.45, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.111, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Recieve (RX) 3",
+              "current_ma": {"value": 6.42, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.184, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Post-Processing",
+              "current_ma": {"value": 3.5, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.409, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Going to Standby",
+              "current_ma": {"value": 0.85, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.23, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            }
+          ]
+        }
+      },
+      "printed": [
+        {"at": "/average_current/average_ma", "value": 4.27908, "within": 5e-06},
+        {"at": "/average_current/cycle_ms", "value": 4.071, "within": 0.0005}
+      ]
+    },
+    {
+      "example": "TI SWRA478D spreadsheet, p. 24, Activity 1 with 1.49 µA standby to 100 ms: \"Average current draw accounting for sleep [mA] 0,175630742\"",
+      "request": {
+        "average_current": {
+          "states": [
+            {
+              "name": "Re-Charge",
+              "current_ma": {"value": 1.6, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.083, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Wake Up & Pre-Processing",
+              "current_ma": {"value": 3.39, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.898, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Radio Preparation",
+              "current_ma": {"value": 3.77, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.22, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Transmit (TX) 1",
+              "current_ma": {"value": 7.19, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.202, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "TX to RX transition 1",
+              "current_ma": {"value": 4.43, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.111, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Recieve (RX) 1",
+              "current_ma": {"value": 6.34, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.184, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "RX to TX transition 1",
+              "current_ma": {"value": 3.4, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.37, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Transmit (TX) 2",
+              "current_ma": {"value": 7.09, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.202, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "TX to RX transition 2",
+              "current_ma": {"value": 4.54, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.111, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Recieve (RX) 2",
+              "current_ma": {"value": 6.39, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.184, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "RX to TX transition 2",
+              "current_ma": {"value": 3.36, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.37, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Transmit (TX) 3",
+              "current_ma": {"value": 6.87, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.202, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "TX to RX transition 3",
+              "current_ma": {"value": 4.45, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.111, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Recieve (RX) 3",
+              "current_ma": {"value": 6.42, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.184, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Post-Processing",
+              "current_ma": {"value": 3.5, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.409, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Going to Standby",
+              "current_ma": {"value": 0.85, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 0.23, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Standby",
+              "current_ma": {"value": 0.00149, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 95.929, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            }
+          ]
+        }
+      },
+      "printed": [
+        {"at": "/average_current/average_ma", "value": 0.175630742, "within": 5e-10}
+      ]
+    },
+    {
+      "example": "TI SWRA478D spreadsheet, p. 24, combined activities per day (its quirks: rows swapped, shutdown 22.75 h): \"Average current 0,00751 mA\"",
+      "request": {
+        "average_current": {
+          "states": [
+            {
+              "name": "Connected",
+              "current_ma": {"value": 0.175630742, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 3600000.0, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Advertising",
+              "current_ma": {"value": 0.009741, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 900000.0, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Shutdown",
+              "current_ma": {"value": 0.0001, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "duration_ms": {"value": 81900000.0, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            }
+          ]
+        }
+      },
+      "printed": [
+        {"at": "/average_current/average_ma", "value": 0.00751, "within": 5e-06}
+      ]
+    }
+  ]
+}

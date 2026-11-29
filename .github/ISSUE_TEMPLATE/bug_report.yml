@@ -1,0 +1,104 @@
+name: Bug report
+description: perfboard did not work, or gave a wrong answer.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Please read this first.
+
+        **perfboard sends nothing.** Not this report, not your board, not anything. Everything below is something you choose to paste or attach.
+
+        **Your board is your design.** To make a report zip, ask Claude: "make a bug report". perfboard then writes `perfboard-out/report-1.zip` in your project folder (the number goes up each time; nothing is written over). It is one file on your disk. Open it with any zip tool and read every file before you attach it.
+
+        By default the zip holds your board file, its project file and its rules file, as the session opened them. (If one of them changed on disk while the session ran, the zip's README and Claude's answer say so, and the zip holds it as it is then.) The files are renamed `board.*`, but your project's name is still inside them: KiCad writes it there. **This issue is public. If you attach a zip with your board in it, everyone can read your design.** You can ask Claude for a report with no board ("make a bug report without my board"). Then the zip holds only the list of changes made in the session and the versions. We cannot replay that one, so it helps us less, but your design stays yours.
+
+        If the problem needs your board and you cannot share it, say so below. We will try to find a way that works for you.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: |
+        The steps, from opening the board. Say what you asked Claude to do, too. A step that was refused or failed changed nothing, so it is not in the report zip. Only you can tell us about it.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, and what happened instead?
+      description: Paste the words of an error or of an answer if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: The output of `doctor`
+      description: |
+        Run `doctor` as the README shows (from the container image, or `adapters/mcp/run.sh doctor` from source) and paste everything it prints. It sends nothing and does not open your board. It shows which versions run on your machine. If you cannot run it, say why.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: how-run
+    attributes:
+      label: How do you run perfboard?
+      options:
+        - The container image, with Podman
+        - The container image, with Docker
+        - From source (run.sh)
+        - Another way (say how below)
+    validations:
+      required: true
+  - type: dropdown
+    id: claude
+    attributes:
+      label: Which Claude do you use?
+      options:
+        - Claude Code
+        - Claude Desktop
+        - Another program that speaks MCP (say which below)
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your computer
+      options:
+        - Linux
+        - macOS
+        - Windows with WSL
+        - Windows, another way (say how below)
+    validations:
+      required: true
+  - type: dropdown
+    id: report-zip
+    attributes:
+      label: The report zip
+      description: Drag the zip into the box "Anything else" below. Choose the line that is true.
+      options:
+        - Attached, with my board in it (I know this makes my design public)
+        - Attached, made without my board (the changes and the versions only)
+        - Not attached, because my board must stay private
+        - Not attached, because I could not make one (say why below)
+        - Not attached, for another reason (say why below)
+    validations:
+      required: true
+  - type: textarea
+    id: board-facts
+    attributes:
+      label: About your board (you do not need to share the board)
+      description: |
+        How many copper layers it has, about how many parts, and which KiCad made the board file (for example "KiCad 9.0.2"). Leave out anything you want to keep private.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Drag the report zip here if you attach it. Add anything that may help.
+  - type: checkboxes
+    id: read-the-zip
+    attributes:
+      label: Before you send
+      options:
+        - label: If I attached a zip, I opened it and read every file in it first.
+          required: false

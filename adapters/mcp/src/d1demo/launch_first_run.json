@@ -1,0 +1,86 @@
+{
+ "label": "l1t8-r1",
+ "what": "connections left per row in the launch board bar's first run (L1 plan, the T8 note), the numbers exit check 2f compares with; null: the first run gave none (the placement was refused, or the route hung)",
+ "rows": {
+  "multichannel/engineer's": {
+   "left": 0,
+   "connections": 200
+  },
+  "multichannel/ours": {
+   "left": 6,
+   "connections": 200
+  },
+  "one-air-max/engineer's": {
+   "left": 0,
+   "connections": 492
+  },
+  "one-air-max/ours": {
+   "left": 1,
+   "connections": 492
+  },
+  "kit-dev-coldfire/engineer's": {
+   "left": 37,
+   "connections": 538
+  },
+  "kit-dev-coldfire/ours": {
+   "left": 50,
+   "connections": 538
+  },
+  "tigard/engineer's": {
+   "left": 0,
+   "connections": 311
+  },
+  "tigard/ours": {
+   "left": 15,
+   "connections": 311
+  },
+  "sol-mainboard/engineer's": {
+   "left": null,
+   "connections": null
+  },
+  "sol-mainboard/ours": {
+   "left": null,
+   "connections": null
+  },
+  "esp32-c3-devkit-lipo/engineer's": {
+   "left": 3,
+   "connections": 148
+  },
+  "esp32-c3-devkit-lipo/ours": {
+   "left": 0,
+   "connections": 148
+  },
+  "esp32-poe/engineer's": {
+   "left": 30,
+   "connections": 364
+  },
+  "esp32-poe/ours": {
+   "left": 75,
+   "connections": 364
+  },
+  "pico-ice/engineer's": {
+   "left": 4,
+   "connections": 326
+  },
+  "pico-ice/ours": {
+   "left": 38,
+   "connections": 326
+  },
+  "moteus-r5/engineer's": {
+   "left": 16,
+   "connections": 497
+  },
+  "moteus-r5/ours": {
+   "left": null,
+   "connections": null
+  },
+  "castor-pollux-mainboard/engineer's": {
+   "left": 0,
+   "connections": 443
+  },
+  "castor-pollux-mainboard/ours": {
+   "left": 20,
+   "connections": 443
+  }
+ }
+}

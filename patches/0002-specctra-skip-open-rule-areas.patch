@@ -1,0 +1,40 @@
+perfboard patch 0002: the Specctra export skips rule areas that forbid neither tracks nor vias.
+
+What:  KiCad's Specctra (DSN) export turns every rule area into a full keepout ("no copper"), even one
+       that allows tracks and vias: the last `else` of the keepout type chooses T_keepout. So a
+       placement area (KiCad's areas by sheet) or a "no copper pour" area becomes a wall for the
+       router. This patch skips such areas, both on the board and inside footprints.
+Why:   D1 routes through Freerouting (D1-Q6 a). On multichannel_mixer the 4 channel placement areas
+       cover almost every part: Freerouting left 160 of 173 nets unrouted after 6.5 min; without them
+       it routed 100 % in 37 s. On One-Air-Max the 3 "no copper pour" areas under the ESP32 module
+       would become full keepouts too.
+Upstream: yes, a bug fix (BACKLOG B98: send it). 2 conditions changed, no effect on rule areas that
+       forbid tracks or vias. The last `else keepout_type = T_keepout;` can no longer be reached; it is
+       kept to keep the diff small (upstream may prefer to drop it).
+diff --git a/pcbnew/specctra_import_export/specctra_export.cpp b/pcbnew/specctra_import_export/specctra_export.cpp
+index 9c9df25..f51536b 100644
+--- a/pcbnew/specctra_import_export/specctra_export.cpp
++++ b/pcbnew/specctra_import_export/specctra_export.cpp
+@@ -923,7 +923,9 @@ IMAGE* SPECCTRA_DB::makeIMAGE( BOARD* aBoard, FOOTPRINT* aFootprint )
+ 
+     for( ZONE* zone : aFootprint->Zones() )
+     {
+-        if( !zone->GetIsRuleArea() )
++        // A rule area that forbids neither tracks nor vias (a placement area, a "no copper pour"
++        // area) is no obstacle to the router.
++        if( !zone->GetIsRuleArea() || ( !zone->GetDoNotAllowTracks() && !zone->GetDoNotAllowVias() ) )
+             continue;
+ 
+         // IMAGE object coordinates are relative to the IMAGE not absolute board coordinates.
+@@ -1391,7 +1393,10 @@ void SPECCTRA_DB::FromBOARD( BOARD* aBoard )
+     {
+         for( ZONE* zone : aBoard->Zones() )
+         {
+-            if( !zone->GetIsRuleArea() )
++            // A rule area that forbids neither tracks nor vias (a placement area, a "no copper
++            // pour" area) is no obstacle to the router.
++            if( !zone->GetIsRuleArea()
++                || ( !zone->GetDoNotAllowTracks() && !zone->GetDoNotAllowVias() ) )
+                 continue;
+ 
+             // Keepout areas have a type: T_place_keepout, T_via_keepout, T_wire_keepout,

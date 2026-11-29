@@ -1,0 +1,12 @@
+#pragma experiment("TRAITS")
+import is_atomic_part
+import has_designator_prefix
+import has_part_picked
+import Resistor
+
+component R0402 from Resistor:
+    trait is_atomic_part<manufacturer="spike", partnumber="R0402", footprint="R0402.kicad_mod", symbol="R0402.kicad_sym">
+    trait has_part_picked::by_supplier<supplier_id="lcsc", supplier_partno="C0000", manufacturer="spike", partno="R0402">
+    trait has_designator_prefix<prefix="R">
+    unnamed[0] ~ pin 1
+    unnamed[1] ~ pin 2

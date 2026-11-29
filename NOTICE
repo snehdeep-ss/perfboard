@@ -1,0 +1,50 @@
+perfboard
+Copyright 2026 the perfboard authors
+
+Which licence covers which part
+-------------------------------
+- proto/ (the API definition): the Apache License, Version 2.0. The text: proto/LICENSE.
+- adapters/mcp/ (the MCP adapter, with its measuring tools d1demo and headtohead, and its tests): the Apache
+  License, Version 2.0. The text: adapters/mcp/LICENSE.
+- Everything else, the engine included, except the files in the next list: the GNU General Public License, version
+  3 or (at your option) any later version (GPL-3.0-or-later). The text: LICENSE. The engine is built on KiCad's
+  code, which is GPL-3.0-or-later.
+
+Files that are others' work and keep their own licences
+-------------------------------------------------------
+- docs/learn/images/: 20 of the 30 pictures show one of four boards, drawn by perfboard (changed copies), and keep
+  that board's licence: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/) for ecc83 and multichannel
+  (by the KiCad project; KiCad's demo folders demos/ecc83/ and demos/multichannel/) and One-Air-Max (by
+  AirGradient; demos/openair-max/), and CERN-OHL-S-2.0 (https://ohwr.org/cern_ohl_s_v2.txt) for cm5 (cm5.png and
+  cm5-hdmi-labelled.png; by piecol, https://github.com/piecol/CM5_MINIMA_REV3, demos/cm5_minima/).
+  docs/learn/README.md names each picture's board, credits it, and gives each picture's notice of changes (what
+  perfboard changed, and when). The other 10 are perfboard's own sketches and charts.
+- From Antmicro's Jetson AGX Thor baseboard (Copyright (c) 2025-2026 Antmicro), Apache-2.0 (the same text as
+  proto/LICENSE): docs/research/schematic-layout-spike/original-recovery-usb.png (a picture of one of its sheets),
+  docs/research/schematic-layout-spike/generated-recovery-usb.kicad_sch and generated-recovery-usb.png (its symbols
+  and part fields, drawn again by perfboard: changed), and docs/research/atopile-spike/faults/parts/R0402/
+  R0402.kicad_mod (one footprint taken from its board). docs/research/schematic-layout-spike.md and
+  docs/research/atopile-spike.md credit it.
+- Test boards and test data from others' designs: parts of KiCad's demos, changed or cut out, CC BY-SA 4.0
+  (tests/boards/layer-rules/ and tests/boards/routing/, named in tests/boards/README.md; the two symbols in
+  tests/unit/schematic/data/, named in its README.md); a font inside one test board, under the Bitstream Vera
+  fonts licence (tests/boards/scaled-footprint/, named in tests/boards/README.md); and a test design cut from KiCad's
+  demo royalblue54L_feather, CERN-OHL-P v2 (tests/schematics/beacon-like/, with its LICENSE; its README.md says why
+  we follow that licence).
+- Any other file that is others' work names its author and licence in its own first lines or in a README beside it.
+
+There is no warranty: see the licence texts.
+
+Credits
+-------
+- KiCad, by the KiCad project (https://www.kicad.org/): perfboard's engine is built on KiCad's source, at the
+  commit that third_party/kicad pins, with the small patches in patches/. GPL-3.0-or-later as a combined work
+  (KiCad's own LICENSE.README).
+- The ecc83 and multichannel demo boards by the KiCad project, CC BY-SA 4.0, unchanged. They are in the container
+  image (perfboard doctor routes ecc83; perfboard demo copies multichannel into your folder). The licence:
+  https://creativecommons.org/licenses/by-sa/4.0/
+- Freerouting (https://github.com/freerouting/freerouting), GPL-3.0: scripts/get-freerouting.sh fetches it and
+  builds it with the patches in patches/freerouting/, for the tests and for route_board's router "freerouting".
+  It is not in the container image.
+
+What ships with the container image, each with its licence: THIRD-PARTY.md.

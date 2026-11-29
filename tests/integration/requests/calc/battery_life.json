@@ -1,0 +1,58 @@
+{
+  "about": "battery_life's worked examples (SK-T7): each a Calculate request and the numbers its source prints, each within half its last printed digit. docs/research/calc-sources/README.md has the pages and quotes.",
+  "examples": [
+    {
+      "example": "TI SWRA478D Eq. 6, p. 24: 230 mAh / 9.74 µA ≈ 23613 hrs (cut, not rounded) ≈ 984 days",
+      "request": {
+        "battery_life": {
+          "capacity_mah": {"value": 230, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "§6.3.3, Eq. 6, p. 24", "quote": "230 mAh (a common capacity value for a CR2032 coin cell battery)"}},
+          "average_current_ma": {"value": 0.00974, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "Eq. 4, p. 24"}}
+        }
+      },
+      "printed": [
+        {"at": "/battery_life/life_h", "value": 23613.5, "within": 0.5},
+        {"at": "/battery_life/life_days", "value": 984, "within": 0.5}
+      ]
+    },
+    {
+      "example": "TI SWRA478D spreadsheet, p. 24, connected: \"23612 Hours\", \"984 Days\"",
+      "request": {
+        "battery_life": {
+          "capacity_mah": {"value": 230, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "§6.3.3, Eq. 6, p. 24", "quote": "230 mAh (a common capacity value for a CR2032 coin cell battery)"}},
+          "average_current_ma": {"value": 0.009741, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+        }
+      },
+      "printed": [
+        {"at": "/battery_life/life_h", "value": 23612, "within": 0.5},
+        {"at": "/battery_life/life_days", "value": 984, "within": 0.5}
+      ]
+    },
+    {
+      "example": "TI SWRA478D spreadsheet, p. 24, advertising: \"1310 Hours\", \"55 Days\"",
+      "request": {
+        "battery_life": {
+          "capacity_mah": {"value": 230, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "§6.3.3, Eq. 6, p. 24", "quote": "230 mAh (a common capacity value for a CR2032 coin cell battery)"}},
+          "average_current_ma": {"value": 0.175630742, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+        }
+      },
+      "printed": [
+        {"at": "/battery_life/life_h", "value": 1310, "within": 0.5},
+        {"at": "/battery_life/life_days", "value": 55, "within": 0.5}
+      ]
+    },
+    {
+      "example": "TI SWRA478D spreadsheet, p. 24, the day's average (its rows' full values): \"30 609 Hours\", \"1 275 Days\", \"3,49 Years\"",
+      "request": {
+        "battery_life": {
+          "capacity_mah": {"value": 230, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "§6.3.3, Eq. 6, p. 24", "quote": "230 mAh (a common capacity value for a CR2032 coin cell battery)"}},
+          "average_current_ma": {"value": 0.007514208, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24", "quote": "the day's average from its rows: average_current's combined-day example"}}
+        }
+      },
+      "printed": [
+        {"at": "/battery_life/life_h", "value": 30609, "within": 0.5},
+        {"at": "/battery_life/life_days", "value": 1275, "within": 0.5},
+        {"at": "/battery_life/life_years", "value": 3.49, "within": 0.005}
+      ]
+    }
+  ]
+}

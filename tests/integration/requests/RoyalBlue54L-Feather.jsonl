@@ -1,0 +1,22 @@
+# perfboard-engine run requests for third_party/kicad/demos/royalblue54L_feather/RoyalBlue54L-Feather.kicad_pcb (M2-T10).
+# Made once from the board's own parts (unique refdes, not locked). Expected revisions in the comments.
+{"apply": {"intent": "move C25, turn R5", "ops": [{"op_id": "move-C25", "rationale": "make room", "place_at": {"item": {"refdes": "C25"}, "position": {"x_nm": 154710000, "y_nm": 102310000}, "rotation_ddeg": 900}}, {"op_id": "turn-R5", "rationale": "align pin 1", "rotate": {"item": {"refdes": "R5"}, "rotation_ddeg": 900}}]}}
+# -> revision 1
+{"apply": {"intent": "flip U1, lock R6", "ops": [{"op_id": "flip-U1", "rationale": "bottom side", "flip": {"item": {"refdes": "U1"}}}, {"op_id": "lock-R6", "rationale": "fixed by the enclosure", "lock": {"item": {"refdes": "R6"}, "locked": true}}]}}
+# -> revision 2
+{"apply": {"dry_run": true, "intent": "try turning C25", "ops": [{"op_id": "try-C25", "rotate": {"item": {"refdes": "C25"}, "rotation_ddeg": 450}}]}}
+# dry run: no revision
+{"apply": {"intent": "one bad op: nothing is applied", "ops": [{"op_id": "turn-R5-again", "rotate": {"item": {"refdes": "R5"}, "rotation_ddeg": 900}}, {"op_id": "flip-missing", "flip": {"item": {"refdes": "NO_SUCH_PART"}}}]}}
+# rejected: no revision
+{"apply": {"allow_partial": true, "intent": "partial: the valid op is applied", "ops": [{"op_id": "turn-U1", "rotate": {"item": {"refdes": "U1"}, "rotation_ddeg": -900}}, {"op_id": "flip-missing", "flip": {"item": {"refdes": "NO_SUCH_PART"}}}]}}
+# -> revision 3
+{"apply": {"expect_revision": 99, "intent": "stale: rejected", "ops": [{"op_id": "flip-C25", "flip": {"item": {"refdes": "C25"}}}]}}
+{"apply": {"intent": "R6 is locked: rejected", "ops": [{"op_id": "move-R6", "place_at": {"item": {"refdes": "R6"}, "position": {"x_nm": 169450000, "y_nm": 111650000}, "rotation_ddeg": 0}}]}}
+{"undo": {"to_revision": 1, "intent": "back to after the first move"}}
+# -> revision 4
+{"undo": {"to_revision": 3, "intent": "redo"}}
+# -> revision 5
+{"apply": {"intent": "unlock R6, then move it", "ops": [{"op_id": "unlock-R6", "lock": {"item": {"refdes": "R6"}, "locked": false}}, {"op_id": "move-R6", "place_at": {"item": {"refdes": "R6"}, "position": {"x_nm": 169450000, "y_nm": 111650000}, "rotation_ddeg": 0}}]}}
+# -> revision 6
+{"fingerprint": {}}
+{"journal": {}}

@@ -1,0 +1,101 @@
+{
+  "about": "power_budget's worked examples (SK-T7): each a Calculate request and the numbers its source prints, each within half its last printed digit. docs/research/calc-sources/README.md has the pages and quotes.",
+  "examples": [
+    {
+      "example": "TI LM26420 Table 3, p. 25 as a one-rail budget: 5 V to 1.2 V at 2 A, 86.2 %: P_LOSS 384 mW; 2400 mW / 86.2 % / 5 V = 556.8 mA",
+      "request": {
+        "power_budget": {
+          "battery_voltage_v": {"value": 5, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}},
+          "modes": [
+            {
+              "name": "on",
+              "duration_ms": {"value": 1000, "source": {"kind": "user", "title": "what-if", "locator": "tests/integration/requests/calc", "quote": "the example's own input, not printed"}}
+            }
+          ],
+          "rails": [
+            {
+              "name": "1V2",
+              "voltage_v": {"value": 1.2, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}},
+              "regulator": "REGULATOR_KIND_SWITCHING",
+              "efficiency_percent": [
+                {
+                  "mode": "on",
+                  "value": {"value": 86.2, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}}
+                }
+              ]
+            }
+          ],
+          "loads": [
+            {
+              "name": "load",
+              "rail": "1V2",
+              "current_ma": [
+                {
+                  "mode": "on",
+                  "value": {"value": 2000, "source": {"kind": "datasheet", "title": "TI LM26420 (SNVS579L)", "locator": "Table 3, p. 25"}}
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "printed": [
+        {"at": "/power_budget/rail_modes/0/regulator_loss_mw", "value": 384, "within": 0.5},
+        {"at": "/power_budget/battery_average_ma", "value": 556.8, "within": 0.05}
+      ]
+    },
+    {
+      "example": "TI SWRA478D spreadsheet, p. 24, combined activities as a budget: the 3 V cell straight to the radio, \"Average current 0,00751 mA\"",
+      "request": {
+        "power_budget": {
+          "battery_voltage_v": {"value": 3, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+          "modes": [
+            {
+              "name": "Connected",
+              "duration_ms": {"value": 3600000.0, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Advertising",
+              "duration_ms": {"value": 900000.0, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            },
+            {
+              "name": "Shutdown",
+              "duration_ms": {"value": 81900000.0, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+            }
+          ],
+          "rails": [
+            {
+              "name": "3V",
+              "voltage_v": {"value": 3, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}},
+              "regulator": "REGULATOR_KIND_NONE"
+            }
+          ],
+          "loads": [
+            {
+              "name": "CC2650",
+              "rail": "3V",
+              "current_ma": [
+                {
+                  "mode": "Connected",
+                  "value": {"value": 0.175630742, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+                },
+                {
+                  "mode": "Advertising",
+                  "value": {"value": 0.009741, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+                },
+                {
+                  "mode": "Shutdown",
+                  "value": {"value": 0.0001, "source": {"kind": "app_note", "title": "TI SWRA478D", "locator": "spreadsheet, p. 24"}}
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "printed": [
+        {"at": "/power_budget/battery_average_ma", "value": 0.00751, "within": 5e-06},
+        {"at": "/power_budget/battery_peak_ma", "value": 0.175630742, "within": 5e-10}
+      ]
+    }
+  ]
+}

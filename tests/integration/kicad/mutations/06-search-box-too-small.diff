@@ -1,0 +1,18 @@
+# Break: a too-small search box: the reach round each moved part is a hundredth of what it must be
+# Catch: judged tinytapeout-demo ecc83-pp One-Air-Max
+# Note: tinytapeout was added to the Catch line after this break was not caught on ecc83 and One-Air-Max (M5-T11:
+# a real part's box reaches past its copper by more than the clearance; tinytapeout's stitching vias are
+# footprints of one pad and nothing else, so the reach matters there; BACKLOG B626).
+diff --git a/src/perfboard/kicad/ScopedDrcSteps.cpp b/src/perfboard/kicad/ScopedDrcSteps.cpp
+index 4ae3cbd..29c05f7 100644
+--- a/src/perfboard/kicad/ScopedDrcSteps.cpp
++++ b/src/perfboard/kicad/ScopedDrcSteps.cpp
+@@ -236,7 +236,7 @@ int BoardReachNm(DRC_ENGINE& drc, const BOARD& board, const int maxClearanceNm)
+     const BOARD_DESIGN_SETTINGS& settings = board.GetDesignSettings();
+     reachNm = std::max({reachNm, settings.m_SolderMaskExpansion, settings.m_SolderMaskToCopperClearance,
+                         settings.m_SolderMaskMinWidth});
+-    return reachNm + pcbIUScale.mmToIU(1.0);
++    return (reachNm + pcbIUScale.mmToIU(1.0)) / 100; // M5-T11 break: a search box far too small
+ }
+ 
+ } // namespace perfboard::kicad

@@ -1,0 +1,4 @@
+[submodule "third_party/kicad"]
+	path = third_party/kicad
+	url = https://gitlab.com/kicad/code/kicad.git
+	shallow = true
