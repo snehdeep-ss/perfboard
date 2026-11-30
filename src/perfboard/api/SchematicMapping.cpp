@@ -241,6 +241,14 @@ std::string RenderParams(const std::string_view sheet, const bool isSvg, const s
     return Dump(Json{{"sheet", sheet}, {"format", isSvg ? "svg" : "png"}, {"width_px", widthPx}});
 }
 
+std::string SaveCopyParams(const std::string_view kicadTarget, const bool shouldAcceptLoss)
+{
+    if (kicadTarget.empty()) {
+        return "{}";
+    }
+    return Dump(Json{{"kicad_target", kicadTarget}, {"accept_loss", shouldAcceptLoss}});
+}
+
 std::string LayoutParams(const google::protobuf::RepeatedPtrField<std::string>& sheets)
 {
     Json names = Json::array();

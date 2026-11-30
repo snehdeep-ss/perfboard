@@ -165,6 +165,10 @@ class _OpenSchematic:
     is_opened: bool  # a project opened from the board root, not a new one
     label: str  # "the new schematic 'beacon'", "the schematic project old/" (for an answer that closes it)
     saved_revision: int = 0  # the revision save_schematic last saved (0: as opened)
+    file_version: int | None = None  # an opened project's root sheet's file version (M8b3-T6)
+    # M8b3-T6: the revision and losses of the last save_schematic KiCad would have cut down, kept as
+    # save_board keeps a board's
+    refused_losses: tuple[int, answers.LossKey] | None = None
 
     @property
     def closing_words(self) -> str:
@@ -848,6 +852,7 @@ class Workbench:
             is_opened=path is not None,
             label=label,
             saved_revision=info.revision,
+            file_version=schematic.project_file_version(path),
         )
         request = pb.QueryRequest(branch=branch, sheet="/", max_items=_SHEETS_AT_OPEN)
         sheets = json.loads((await engine.query(request)).items_json).get("sheets", [])
@@ -922,9 +927,13 @@ class Workbench:
         sheet.revision = result.new_revision
         return schematic.undo_answer(result, to_revision)
 
-    async def save_schematic(self, folder: str) -> str:
+    async def save_schematic(self, folder: str, accept_loss: bool = False) -> str:
         """The schematic as it is now, as KiCad's save writes it, into a new folder the user names under
-        `<board root>/perfboard-out/`: never over a file, never the user's own files."""
+        `<board root>/perfboard-out/`: never over a file, never the user's own files. M8b3-T6: saved for the
+        user's KiCad by KiCad's own downgrade, as save_board does (an opened project's release, a new
+        schematic's the newest release); where KiCad would have to cut something, or the user's files are a
+        nightly's, in the newest format instead, and the answer says why. `accept_loss`: the user agreed to
+        the losses a previous answer named."""
         engine, sheet = self._sheet_session()
         schematic.check_name(folder, "a folder's name")
         if self.board_root.is_relative_to(_NEVER_WRITTEN):
@@ -932,14 +941,43 @@ class Workbench:
                 "nothing saved: this folder is inside perfboard's own third_party/ (KiCad's source and demo "
                 "boards), which is never written; start the adapter with another --board-root"
             )
-        exported = await engine.export_kicad(sheet.branch)
+        target = schematic.kicad_target_for(sheet.file_version, not sheet.is_opened)
+        if accept_loss and not target:
+            raise ValueError(
+                "nothing saved: accept_loss is for a copy for an older KiCad, and this schematic goes back "
+                "in the newest format (its files are a nightly's or of an unknown version); save without it"
+            )
+        if accept_loss and (sheet.refused_losses is None or sheet.refused_losses[0] != sheet.revision):
+            raise ValueError(
+                "nothing saved: accept_loss answers a save_schematic answer that named the losses of this "
+                "revision; save without it first, tell the user what would be lost, and ask"
+            )
+        exported = await engine.export_kicad(sheet.branch, target, accept_loss)
+        downgrade = exported.downgrade
+        if accept_loss and sheet.refused_losses is not None:
+            accept_loss = answers.keep_accepted(downgrade, sheet.refused_losses[1])
+        if downgrade.outcome == pb.KicadDowngrade.OUTCOME_REFUSED_LOSS:
+            sheet.refused_losses = (sheet.revision, answers.loss_key(downgrade.changes))
+        is_for_target = bool(target) and downgrade.outcome == pb.KicadDowngrade.OUTCOME_WRITTEN
+        files = dict(downgrade.files if is_for_target else exported.files)
         try:
-            saved, files = saving.save_named(self.board_root, folder, dict(exported.files))
+            saved, written = saving.save_named(self.board_root, folder, files)
         except saving.SaveError as error:
             raise EngineError("SAVE_FAILED", f"nothing saved: {error}", error.hint) from error
         sheet.saved_revision = sheet.revision
+        projects = [name for name in sorted(files) if name.endswith(".kicad_pro") and "/" not in name]
+        named = projects[0].removesuffix(".kicad_pro") + ".kicad_sch" if projects else ""
+        sheets = [name for name in sorted(files) if name.endswith(".kicad_sch") and "/" not in name]
+        root = named if named in files else (sheets[0] if sheets else "")
         return schematic.save_answer(
-            f"{self.board_root.name}/{saved}", files, exported.warnings, sheet.is_opened
+            f"{self.board_root.name}/{saved}",
+            written,
+            exported.warnings,
+            sheet.is_opened,
+            schematic.for_users_kicad(
+                sheet.file_version, not sheet.is_opened, target, downgrade, accept_loss
+            ),
+            schematic.kicad_that_opens(schematic.sheet_file_version(files[root]) if root else None),
         )
 
     @property

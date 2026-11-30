@@ -65,7 +65,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--schematic",
         action="store_true",
-        help="add the schematic tools (M8b, not in the launch): open, change, ERC, sheets, pictures, save",
+        help="add the schematic tools (off by default; the image: `mcp --schematic`): open, change, lay out, "
+        "ERC, sheets, pictures, save",
     )
     return parser.parse_args(argv)
 

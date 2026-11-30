@@ -1,8 +1,9 @@
 # What is checked and what is not
 
-perfboard is **experimental** where it places parts, and a beta everywhere. This page says what it checks, what
-it does not, and what it gave on 11 real boards. A wrong board can cost you an order and weeks, so read it before
-you trust a result.
+perfboard is **experimental** where it places parts and in its schematic tools, and a beta everywhere. This page
+says what it checks on a board, what it does not, and what it gave on 11 real boards. The schematic tools have
+their own page: [Schematics (experimental)](schematic.md). A wrong board can cost you an order and weeks, so read
+it before you trust a result.
 
 **A private design:** perfboard sends nothing, but Claude reads every tool answer (part and net names, counts,
 the board pictures it asks for), and that goes to Anthropic as part of your chat, as anything you paste into
@@ -120,7 +121,8 @@ when you ask; the main use is to route and check the board you placed.
 
 ## What is not checked at all
 - Footprints against the part's datasheet drawing.
-- The schematic: perfboard reads only the board.
+- The board against its schematic: the board tools read only the board, so KiCad's check that a board matches its
+  schematic is not run. The schematic tools do not make or change a board ([Schematics](schematic.md)).
 - Impedance, pairs and lengths (above).
 - Creepage and high voltage.
 - Heat and EMC. Power loops and return paths only as the first estimates under "Checks KiCad doesn't do" above.

@@ -10,8 +10,11 @@
 #include "perfboard/kernel/SchematicWorker.hpp"
 #include "perfboard/kernel/TransactionPlanner.hpp"
 
+#include <array>
 #include <format>
+#include <map>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -332,14 +335,12 @@ pb::RenderResponse ToRenderResponse(const std::string_view resultJson)
     return out;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the answer, then the name its files get
-std::map<std::string, std::string> ToExportFiles(const std::string_view resultJson,
-                                                 const std::string_view name, const bool isNewSchematic,
-                                                 std::vector<std::string>& warnings)
+namespace {
+
+// Each file of a save_copy answer's "files" form (Base64 by name).
+std::map<std::string, std::string> DecodedFiles(const Json& encoded)
 {
-    const Json result = Parse(resultJson);
     std::map<std::string, std::string> files;
-    const auto encoded = Get<Json>(result, "files"); // kept: a loop over a temporary's items() would dangle
     for (const auto& [file, text] : encoded.items()) {
         std::optional<std::string> bytes = core::DecodeBase64(text.get<std::string>());
         if (!bytes) {
@@ -347,21 +348,65 @@ std::map<std::string, std::string> ToExportFiles(const std::string_view resultJs
         }
         files.emplace(file, std::move(*bytes));
     }
-    for (const Json& note : Get<Json>(result, "notes")) {
-        warnings.push_back(note.get<std::string>());
+    return files;
+}
+
+// The project file of a new schematic whose files are renamed from `stem` to `name`: its own name
+// ("meta.filename") and its root sheet's file ("schematic.top_level_sheets[].filename") follow, so a KiCad
+// that reads the project file finds the root sheet (a released KiCad does not mend a root sheet it can't
+// find, as ours does). Keys stay in their order and the text keeps KiCad's form (two spaces, a newline at the
+// end), so the same files give the same bytes. A project file that is not JSON is a bug of ours (k_Internal).
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the old name, then the new one
+std::string RenamedInProject(const std::string& text, const std::string_view stem,
+                             const std::string_view name)
+{
+    OrderedJson project;
+    try {
+        project = OrderedJson::parse(text);
+    } catch (const OrderedJson::exception& error) {
+        BadForm(std::string("a project file that is not JSON: ") + error.what());
     }
+    const std::string oldSheet = std::string(stem) + ".kicad_sch";
+    if (const auto meta = project.find("meta"); meta != project.end() && meta->is_object()) {
+        if (const auto file = meta->find("filename");
+            file != meta->end() && *file == std::string(stem) + ".kicad_pro") {
+            *file = std::string(name) + ".kicad_pro";
+        }
+    }
+    if (const auto schematic = project.find("schematic");
+        schematic != project.end() && schematic->is_object()) {
+        if (const auto roots = schematic->find("top_level_sheets");
+            roots != schematic->end() && roots->is_array()) {
+            for (OrderedJson& root : *roots) {
+                if (const auto file = root.find("filename"); file != root.end() && *file == oldSheet) {
+                    *file = std::string(name) + ".kicad_sch";
+                }
+            }
+        }
+    }
+    std::string renamed = project.dump(2, ' ', false, OrderedJson::error_handler_t::replace);
+    if (text.ends_with('\n')) {
+        renamed += '\n';
+    }
+    return renamed;
+}
+
+// A new schematic's two root files renamed after `name` (see ToExportFiles), its project file's names too;
+// the warning when a sheet has that name already, and they keep theirs.
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the files, then the name they get
+std::optional<std::string> RenameNewFiles(std::map<std::string, std::string>& files,
+                                          const std::string_view name, const bool isNewSchematic)
+{
     if (!isNewSchematic || name.empty() || name == k_defaultSchematicName) {
-        return files;
+        return std::nullopt;
     }
     const std::string stem(k_defaultSchematicName);
     const std::array<std::string, 2> extensions{".kicad_sch", ".kicad_pro"};
     for (const std::string& extension : extensions) {
         if (files.contains(std::string(name) + extension)) {
-            warnings.push_back(
-                std::format("the files keep the name \"{}\": a sheet of the schematic has the file name "
-                            "\"{}{}\" already",
-                            stem, name, extension));
-            return files;
+            return std::format("the files keep the name \"{}\": a sheet of the schematic has the file name "
+                               "\"{}{}\" already",
+                               stem, name, extension);
         }
     }
     for (const std::string& extension : extensions) {
@@ -370,7 +415,89 @@ std::map<std::string, std::string> ToExportFiles(const std::string_view resultJs
             files.insert(std::move(node));
         }
     }
+    if (const auto project = files.find(std::string(name) + ".kicad_pro"); project != files.end()) {
+        project->second = RenamedInProject(project->second, stem, name);
+    }
+    return std::nullopt;
+}
+
+pb::KicadDowngrade::Outcome DowngradeOutcomeOf(const std::string& word)
+{
+    if (word == "written") {
+        return pb::KicadDowngrade::OUTCOME_WRITTEN;
+    }
+    if (word == "refused_loss") {
+        return pb::KicadDowngrade::OUTCOME_REFUSED_LOSS;
+    }
+    if (word == "refused_blocked") {
+        return pb::KicadDowngrade::OUTCOME_REFUSED_BLOCKED;
+    }
+    if (word == "refused_no_rule") {
+        return pb::KicadDowngrade::OUTCOME_REFUSED_NO_RULE;
+    }
+    BadForm("an unknown downgrade outcome: " + word);
+}
+
+pb::DowngradeChange::Kind DowngradeKindOf(const std::string& word)
+{
+    if (word == "approximate") {
+        return pb::DowngradeChange::KIND_APPROXIMATE;
+    }
+    if (word == "leave_out") {
+        return pb::DowngradeChange::KIND_LEAVE_OUT;
+    }
+    if (word == "block") {
+        return pb::DowngradeChange::KIND_BLOCK;
+    }
+    BadForm("an unknown downgrade change: " + word);
+}
+
+} // namespace
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the answer, then the name its files get
+std::map<std::string, std::string> ToExportFiles(const std::string_view resultJson,
+                                                 const std::string_view name, const bool isNewSchematic,
+                                                 std::vector<std::string>& warnings)
+{
+    const Json result = Parse(resultJson);
+    std::map<std::string, std::string> files = DecodedFiles(Get<Json>(result, "files"));
+    for (const Json& note : Get<Json>(result, "notes")) {
+        warnings.push_back(note.get<std::string>());
+    }
+    if (std::optional<std::string> kept = RenameNewFiles(files, name, isNewSchematic)) {
+        warnings.push_back(*std::move(kept));
+    }
     return files;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the answer, then the name its files get
+std::optional<pb::KicadDowngrade> ToKicadDowngrade(const std::string_view resultJson,
+                                                   const std::string_view name, const bool isNewSchematic)
+{
+    const Json result = Parse(resultJson);
+    const auto found = result.find("downgrade");
+    if (found == result.end()) {
+        return std::nullopt;
+    }
+    const Json& downgrade = *found;
+    pb::KicadDowngrade out;
+    out.set_target(Get<std::string>(downgrade, "target"));
+    out.set_file_version(Get<std::int32_t>(downgrade, "file_version"));
+    out.set_outcome(DowngradeOutcomeOf(Get<std::string>(downgrade, "outcome")));
+    std::map<std::string, std::string> files = DecodedFiles(Get<Json>(downgrade, "files"));
+    static_cast<void>(RenameNewFiles(files, name, isNewSchematic)); // its warning is ToExportFiles' already
+    for (auto& [file, bytes] : files) {
+        (*out.mutable_files())[file] = std::move(bytes);
+    }
+    for (const Json& change : Get<Json>(downgrade, "changes")) {
+        pb::DowngradeChange& made = *out.add_changes();
+        made.set_kind(DowngradeKindOf(Get<std::string>(change, "kind")));
+        made.set_feature(Get<std::string>(change, "feature"));
+        made.set_detail(Get<std::string>(change, "detail"));
+        made.set_count(Get<std::int32_t>(change, "count"));
+    }
+    out.set_reason(Get<std::string>(downgrade, "reason"));
+    return out;
 }
 
 std::string ToJournalText(const std::string_view resultJson)

@@ -9,6 +9,8 @@ network and needs no Claude; nothing leaves the machine.
 
 The checks, in order: the engine starts; the demo board opens; the versions; the demo board routes; the board
 files perfboard writes; the project folder is readable; `perfboard-out/` in it is writable; the engine stops.
+The versions check also looks for the schematic part (`schematicpart.py`): an `[info]` line after the checks
+says whether it is here; a schematic part that is there but does not start fails the versions check.
 
 What it writes, and removes before it ends: a copy of the small demo board in a temp folder, and, to test
 the project folder, `perfboard-out/` (only if it is not there yet) with one folder and one small file
@@ -39,7 +41,7 @@ from typing import Literal, Protocol
 
 from perfboard.engine.v2 import perfboard_engine_pb2 as pb
 
-from perfboard_mcp import __version__, answers, privacy, publicname
+from perfboard_mcp import __version__, answers, privacy, publicname, schematicpart
 from perfboard_mcp.engine import (
     Engine,
     EngineError,
@@ -202,6 +204,12 @@ class Doctor:
         self._running: Running | None = None
         self._session: pb.SessionInfo | None = None
         self._branch: pb.BranchRef | None = None
+        self._schematic: schematicpart.SchematicPart | None = None
+
+    @property
+    def schematic_part(self) -> schematicpart.SchematicPart | None:
+        """What the versions check found of the schematic part; None if that check did not get so far."""
+        return self._schematic
 
     async def run(self) -> list[Check]:
         self._work = Path(tempfile.mkdtemp(prefix="perfboard-doctor-"))
@@ -350,7 +358,19 @@ class Doctor:
         )
         if facts.version != __version__:
             found += f"; note: the engine is version {facts.version or _UNKNOWN}, this adapter {__version__}"
+        self._find_schematic_part()
         return found
+
+    def _find_schematic_part(self) -> None:
+        """Whether the schematic part is here. Not there is fine (it is optional); there but broken is a
+        failure: the schematic tools would fail when turned on."""
+        config = self._config
+        part = schematicpart.find(config.binary)
+        if part.state == "broken":
+            raise _ProblemError(
+                schematicpart.words(part, config.in_container) + ".", schematicpart.fix(config.in_container)
+            )
+        self._schematic = part
 
     # 4. The demo board routes.
 
@@ -739,8 +759,14 @@ def _downgraded_board(downgrade: pb.KicadDowngrade) -> bytes:
     return next((data for name, data in downgrade.files.items() if name.endswith(".kicad_pcb")), b"")
 
 
-def report(checks: Sequence[Check], config: Config, seconds: float) -> str:
-    """The whole output: what doctor does, one line per check, the result; short enough for a bug report."""
+def report(
+    checks: Sequence[Check],
+    config: Config,
+    seconds: float,
+    schematic: schematicpart.SchematicPart | None = None,
+) -> str:
+    """The whole output: what doctor does, one line per check, whether the schematic part is here (when the
+    versions check found out), the result; short enough for a bug report."""
     folder = f"{answers.SAVED_FOLDER}/ in {config.root_text}"
     lines = [
         "perfboard doctor: does perfboard work here? It needs no network and sends nothing.",
@@ -748,6 +774,8 @@ def report(checks: Sequence[Check], config: Config, seconds: float) -> str:
         "both are removed before it ends.",
         *(check.line() for check in checks),
     ]
+    if schematic is not None:
+        lines.append(f"[info] {schematicpart.words(schematic, config.in_container)}")
     failed = sum(check.status == "FAIL" for check in checks)
     skipped = sum(check.status == "skipped" for check in checks)
     if failed == 0 and skipped == 0:
@@ -793,8 +821,9 @@ def main(argv: Sequence[str] | None = None, start: Starter = start_engine) -> in
     """Run the checks and print the report; 0 when every check is ok, else 1."""
     config = config_from(parse_args(sys.argv[1:] if argv is None else argv))
     began = time.monotonic()
-    checks = asyncio.run(Doctor(config, start).run())
-    print(report(checks, config, time.monotonic() - began))
+    doctor = Doctor(config, start)
+    checks = asyncio.run(doctor.run())
+    print(report(checks, config, time.monotonic() - began, doctor.schematic_part))
     return 0 if all(check.is_ok for check in checks) else 1
 
 

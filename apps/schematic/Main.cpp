@@ -9,13 +9,16 @@
 //       schematic/Netlist.hpp's ToCanonicalText), or writes it to --out. --kicad-netlist also writes KiCad's
 //       own netlist text of the same load (KiCad's exporter with no footprint service: every pin kept), for
 //       scripts/sch-crosscheck.sh. Neither file may exist yet.
-//   perfboard-schematic save-copy <root.kicad_sch> <new folder>
+//   perfboard-schematic save-copy <root.kicad_sch> <new folder> [--kicad-target <release>] [--accept-loss]
 //       Opens the project read only and saves a copy of every sheet and the project file into the new folder
 //       (kicad_sch/SchematicSaver.hpp): it must not exist or be empty, and is never the project's own folder.
 //       Prints "saved: <folder>", then "file: <name>" for each file written, then a "note:" line for each
 //       sheet an older KiCad wrote (KiCad's load can change such a file, so the first copy may differ from it
 //       in more than its version: B516), and a "note:" line that the local settings (.kicad_prl) are not
-//       copied.
+//       copied. M8b3-T6: --kicad-target ("10.0", "9.0") writes the copy for that KiCad release instead, made
+//       by KiCad's own downgrade (kicad_sch/SchematicDowngrade.hpp; the folder must not exist), with a
+//       "target:" line and a "change:" line for each line of KiCad's report first; a copy KiCad would cut
+//       down is refused (exit 1, nothing written) unless --accept-loss (KiCad's --force).
 //   perfboard-schematic erc <root.kicad_sch> [--out <file>]
 //       Opens the project read only and runs KiCad's ERC as `kicad-cli sch erc` runs it
 //       (kicad_sch/SchematicErc.hpp); prints the findings as JSON (schematic/ErcJson.hpp; the form is in

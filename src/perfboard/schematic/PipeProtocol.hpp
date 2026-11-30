@@ -10,7 +10,8 @@
 //   apply      {"transaction": <TransactionJson.hpp's transaction>}
 //   undo_to    {"revision": N}
 //   layout     {"sheets": ["/", "power"]}   (M8b2-T8: "/" the root page; [] or none: every page)
-//   erc, save_copy, journal, quit   {}
+//   erc, journal, quit   {}
+//   save_copy  {} | {"kicad_target": "10.0", "accept_loss": true}   (M8b3-T6: also for an older KiCad)
 //   sheet      {"sheet": "<name or path>", "max_items": N >= 1}   ("" or "/": the root)
 //   render     {"sheet": "<name or path>", "format": "png" | "svg", "width_px": N}
 // An answer: {"id": n, "method": "<method>", "ok": true, "result": {...}} or {"id": n, "method": "<method>",
@@ -84,13 +85,22 @@ struct LayoutParams
     std::vector<std::string> sheets;
 };
 
-// erc, save_copy, journal, quit.
+// M8b3-T6: save_copy's params. With a target the answer also holds the copy for that older KiCad, made by
+// KiCad's own downgrade (kicad_sch/SchematicDowngrade.hpp). "accept_loss" is KiCad's --force and is refused
+// without a target.
+struct SaveCopyParams
+{
+    std::string kicadTarget;       // KiCad's name or ID of the release: "KiCad 10.0", "10.0"; empty: none
+    bool shouldAcceptLoss = false; // "accept_loss"
+};
+
+// erc, journal, quit.
 struct NoParams
 {
 };
 
-using PipeParams =
-    std::variant<OpenParams, ApplyParams, UndoParams, SheetParams, RenderParams, LayoutParams, NoParams>;
+using PipeParams = std::variant<OpenParams, ApplyParams, UndoParams, SheetParams, RenderParams, LayoutParams,
+                                SaveCopyParams, NoParams>;
 
 struct PipeRequest
 {
@@ -139,10 +149,51 @@ struct RenderedSheet
 // "bytes_base64"}.
 [[nodiscard]] std::string ToRenderResultJson(const RenderedSheet& rendered);
 
+// M8b3-T6: one line of KiCad's report on a copy for an older KiCad: a kind of feature the release can't hold
+// as it is.
+enum class SchDowngradeKind : std::uint8_t {
+    k_Approximate, // made into a simpler thing the release has (KiCad's LOWER)
+    k_LeaveOut,    // left out (KiCad's DROP)
+    k_Block,       // the release can't hold it at all (KiCad's BLOCK)
+};
+
+struct SchDowngradeChange
+{
+    SchDowngradeKind kind = SchDowngradeKind::k_Block;
+    std::string feature; // KiCad's name: "Net chains"
+    std::string detail;  // KiCad's note; may be empty
+    std::int32_t count = 0;
+
+    bool operator==(const SchDowngradeChange&) const = default;
+};
+
+enum class SchDowngradeOutcome : std::uint8_t {
+    k_Written,        // the files are written
+    k_RefusedLoss,    // something would be approximated or left out, and the loss wasn't accepted
+    k_RefusedBlocked, // something blocks the release
+    k_RefusedNoRule,  // a file KiCad wrote still held a word the release can't read: nothing kept
+};
+
+// M8b3-T6: the schematic for an older KiCad, as KiCad's own downgrade makes it.
+struct SchDowngrade
+{
+    std::string target;           // KiCad's name of the release: "KiCad 10.0"
+    std::int32_t fileVersion = 0; // the schematic file version it reads: 20260306
+    SchDowngradeOutcome outcome = SchDowngradeOutcome::k_RefusedBlocked;
+    // Written only: every sheet file and the project file, by their paths in the copy ('/' between folders).
+    std::map<std::string, std::string> files;
+    std::vector<SchDowngradeChange> changes; // KiCad's report in its order, kept features left out
+    std::string reason;                      // a refusal in one line, KiCad's words; empty when written
+};
+
 // save_copy's result: {"files": {"<name>": "<Base64>"}, "notes": [...]}, files by their names in the copy
-// ("perfboard.kicad_sch", "power.kicad_sch", ...).
+// ("perfboard.kicad_sch", "power.kicad_sch", ...). With a downgrade (M8b3-T6) also "downgrade": {"target",
+// "file_version", "outcome" ("written", "refused_loss", "refused_blocked", "refused_no_rule"), "files" (as
+// "files"), "changes": [{"kind" ("approximate", "leave_out", "block"), "feature", "detail", "count"}],
+// "reason"}.
 [[nodiscard]] std::string ToSavedFilesJson(const std::map<std::string, std::string>& files,
-                                           const std::vector<std::string>& notes);
+                                           const std::vector<std::string>& notes,
+                                           const std::optional<SchDowngrade>& downgrade = std::nullopt);
 
 // journal's result: {"text": <the journal's text, every line>, "entries": n}.
 [[nodiscard]] std::string ToJournalResultJson(std::string_view text, std::size_t entries);

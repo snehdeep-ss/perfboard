@@ -6,11 +6,11 @@
 playbook: the arm SK-T10 measures it against.
 `--no-save` leaves save_board and bug_report out, the two tools that write into perfboard-out/ (the
 head-to-head's runs, as they were measured). `schematics` True (`--schematic`, M8b-T9) adds the 8 schematic
-tools to a full set (save_schematic only when saving) and, in `full`, the schematic playbook: off by default,
-so the launch's tool sets stay as they were. `freerouting` False (the container
-image, `--no-freerouting`) offers perfboard's in-house router only: no router to pick, no rip_up (B494).
-Each description is short: the AI reads them on every turn. A refusal (the engine's, or a bad argument) comes
-back as a tool error with the engine's code and hint, never as a crash.
+tools to a full set (save_schematic only when saving) and, in `full`, the schematic playbook: off by default
+(0.2.0: the image turns them on with `mcp --schematic`), so the launch's tool sets stay as they were.
+`freerouting` False (the container image, `--no-freerouting`) offers perfboard's in-house router only: no
+router to pick, no rip_up (B494). Each description is short: the AI reads them on every turn. A refusal (the
+engine's, or a bad argument) comes back as a tool error with the engine's code and hint, never as a crash.
 """
 
 from __future__ import annotations
@@ -710,11 +710,20 @@ def _add_schematic_save(server: MCPServer, bench: Workbench) -> None:
         folder: Annotated[
             str, Field(description="a NEW folder's name the user chose (letters, digits, -_.)")
         ],
+        accept_loss: Annotated[
+            bool,
+            Field(
+                description="true only after the user agreed to the losses a previous save_schematic answer "
+                "named for their KiCad"
+            ),
+        ] = False,
     ) -> str:
-        """Save the schematic as it is now (its sheets and project file, KiCad's newest format) into
-        perfboard-out/<folder>/ in the folder perfboard was given: a new folder, never over a file; the user's
-        own files are never touched. KiCad's view settings (.kicad_prl) are not copied."""
-        return await _guarded(bench, lambda: bench.save_schematic(folder))
+        """Save the schematic as it is now (its sheets and project file) into perfboard-out/<folder>/ in the
+        folder perfboard was given: a new folder, never over a file; the user's own files are never touched.
+        Saved for the user's KiCad where it can (an opened project's release; a new schematic's KiCad 10.0) by
+        KiCad's own downgrade; the answer says which KiCad opens it. KiCad's view settings (.kicad_prl) are
+        not copied."""
+        return await _guarded(bench, lambda: bench.save_schematic(folder, accept_loss))
 
 
 def _add_schematic_playbook(server: MCPServer) -> None:

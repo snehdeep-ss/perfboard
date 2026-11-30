@@ -72,6 +72,19 @@ std::uint64_t Whole(const Json& object, const char* key, const std::string& wher
     return found->get<std::uint64_t>();
 }
 
+bool Flag(const Json& object, const char* key, const std::string& where)
+{
+    const auto found = object.find(key);
+    if (found == object.end()) {
+        return false;
+    }
+    if (!found->is_boolean()) {
+        throw BadRequest(pipe_error_code::k_badRequest,
+                         std::format(R"({}'s "{}" is not true or false)", where, key));
+    }
+    return found->get<bool>();
+}
+
 OpenParams ReadOpen(const Json& params)
 {
     OnlyKeys(params, "open's params", {"new", "project"});
@@ -161,7 +174,17 @@ PipeParams ReadParams(const std::string& method, const Json& params)
     if (method == "layout") {
         return ReadLayout(params);
     }
-    if (method == "erc" || method == "save_copy" || method == "journal" || method == "quit") {
+    if (method == "save_copy") {
+        OnlyKeys(params, "save_copy's params", {"kicad_target", "accept_loss"});
+        SaveCopyParams save{Text(params, "kicad_target", "save_copy's params"),
+                            Flag(params, "accept_loss", "save_copy's params")};
+        if (save.shouldAcceptLoss && save.kicadTarget.empty()) {
+            throw BadRequest(pipe_error_code::k_badRequest,
+                             R"(save_copy's "accept_loss" needs a "kicad_target")");
+        }
+        return save;
+    }
+    if (method == "erc" || method == "journal" || method == "quit") {
         OnlyKeys(params, method + "'s params", {});
         return NoParams{};
     }
@@ -176,6 +199,60 @@ OrderedJson ErrorJson(const SchErrorInfo& error)
 std::string Dump(const OrderedJson& json)
 {
     return json.dump(-1, ' ', false, OrderedJson::error_handler_t::replace);
+}
+
+OrderedJson EncodedFiles(const std::map<std::string, std::string>& files)
+{
+    OrderedJson encoded = OrderedJson::object();
+    for (const auto& [name, bytes] : files) {
+        encoded[name] = core::EncodeBase64(bytes);
+    }
+    return encoded;
+}
+
+std::string_view OutcomeWord(const SchDowngradeOutcome outcome)
+{
+    switch (outcome) {
+    case SchDowngradeOutcome::k_Written:
+        return "written";
+    case SchDowngradeOutcome::k_RefusedLoss:
+        return "refused_loss";
+    case SchDowngradeOutcome::k_RefusedBlocked:
+        return "refused_blocked";
+    case SchDowngradeOutcome::k_RefusedNoRule:
+        return "refused_no_rule";
+    }
+    return "refused_blocked"; // not reached: every outcome is handled above
+}
+
+std::string_view KindWord(const SchDowngradeKind kind)
+{
+    switch (kind) {
+    case SchDowngradeKind::k_Approximate:
+        return "approximate";
+    case SchDowngradeKind::k_LeaveOut:
+        return "leave_out";
+    case SchDowngradeKind::k_Block:
+        return "block";
+    }
+    return "block"; // not reached: every kind is handled above
+}
+
+OrderedJson DowngradeJson(const SchDowngrade& downgrade)
+{
+    OrderedJson changes = OrderedJson::array();
+    for (const SchDowngradeChange& change : downgrade.changes) {
+        changes.push_back(OrderedJson{{"kind", KindWord(change.kind)},
+                                      {"feature", change.feature},
+                                      {"detail", change.detail},
+                                      {"count", change.count}});
+    }
+    return OrderedJson{{"target", downgrade.target},
+                       {"file_version", downgrade.fileVersion},
+                       {"outcome", OutcomeWord(downgrade.outcome)},
+                       {"files", EncodedFiles(downgrade.files)},
+                       {"changes", std::move(changes)},
+                       {"reason", downgrade.reason}};
 }
 
 } // namespace
@@ -260,13 +337,14 @@ std::string ToRenderResultJson(const RenderedSheet& rendered)
 }
 
 std::string ToSavedFilesJson(const std::map<std::string, std::string>& files,
-                             const std::vector<std::string>& notes)
+                             const std::vector<std::string>& notes,
+                             const std::optional<SchDowngrade>& downgrade)
 {
-    OrderedJson encoded = OrderedJson::object();
-    for (const auto& [name, bytes] : files) {
-        encoded[name] = core::EncodeBase64(bytes);
+    OrderedJson result{{"files", EncodedFiles(files)}, {"notes", notes}};
+    if (downgrade) {
+        result["downgrade"] = DowngradeJson(*downgrade);
     }
-    return Dump(OrderedJson{{"files", std::move(encoded)}, {"notes", notes}});
+    return Dump(result);
 }
 
 std::string ToJournalResultJson(const std::string_view text, const std::size_t entries)

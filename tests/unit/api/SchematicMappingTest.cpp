@@ -15,7 +15,10 @@
 
 #include <algorithm>
 #include <gtest/gtest.h>
+#include <map>
+#include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -286,6 +289,84 @@ TEST(SchematicMappingTest, SheetPictureFilesAndJournalAnswersAreTakenOver)
 
     EXPECT_EQ(ToJournalText(schematic::ToJournalResultJson("h\ne\n", 1)), "h\ne\n");
     EXPECT_EQ(ToOpenedSchematic(schematic::ToOpenResultJson(0, true, "/x")).isReadOnly, true);
+}
+
+// M8b3-T6: the copy for an older KiCad, out of save_copy's answer into Export's KicadDowngrade, its files
+// renamed as the newest ones.
+TEST(SchematicMappingTest, TheCopyForAnOlderKicad)
+{
+    EXPECT_EQ(SaveCopyParams("", false), "{}");
+    EXPECT_EQ(SaveCopyParams("10.0", true), R"({"accept_loss":true,"kicad_target":"10.0"})");
+
+    schematic::SchDowngrade downgrade;
+    downgrade.target = "KiCad 10.0";
+    downgrade.fileVersion = 20260306;
+    downgrade.outcome = schematic::SchDowngradeOutcome::k_Written;
+    downgrade.files = {
+        {"perfboard.kicad_sch", "root"}, {"perfboard.kicad_pro", "{}"}, {"sub/power.kicad_sch", "p"}};
+    downgrade.changes.push_back({schematic::SchDowngradeKind::k_Approximate, "Text boxes", "as text", 3});
+    const std::string saved = schematic::ToSavedFilesJson(
+        {{"perfboard.kicad_sch", "newest"}, {"perfboard.kicad_pro", "{}"}}, {}, downgrade);
+    const std::optional<pb::KicadDowngrade> found = ToKicadDowngrade(saved, "beacon", true);
+    ASSERT_TRUE(found.has_value());
+    const pb::KicadDowngrade out = found.value_or(pb::KicadDowngrade{});
+    EXPECT_EQ(out.target(), "KiCad 10.0");
+    EXPECT_EQ(out.file_version(), 20260306);
+    EXPECT_EQ(out.outcome(), pb::KicadDowngrade::OUTCOME_WRITTEN);
+    EXPECT_EQ(out.files().at("beacon.kicad_sch"), "root");
+    EXPECT_EQ(out.files().at("beacon.kicad_pro"), "{}");
+    EXPECT_EQ(out.files().at("sub/power.kicad_sch"), "p");
+    ASSERT_EQ(out.changes_size(), 1);
+    EXPECT_EQ(out.changes(0).kind(), pb::DowngradeChange::KIND_APPROXIMATE);
+    EXPECT_EQ(out.changes(0).feature(), "Text boxes");
+    EXPECT_EQ(out.changes(0).count(), 3);
+    EXPECT_TRUE(out.reason().empty());
+
+    downgrade.outcome = schematic::SchDowngradeOutcome::k_RefusedNoRule;
+    downgrade.files.clear();
+    downgrade.reason = "Cannot export: the result still uses 'x'";
+    const auto refusal = ToKicadDowngrade(schematic::ToSavedFilesJson({}, {}, downgrade), "beacon", true);
+    ASSERT_TRUE(refusal.has_value());
+    const pb::KicadDowngrade refused = refusal.value_or(pb::KicadDowngrade{});
+    EXPECT_EQ(refused.outcome(), pb::KicadDowngrade::OUTCOME_REFUSED_NO_RULE);
+    EXPECT_TRUE(refused.files().empty());
+    EXPECT_EQ(refused.reason(), downgrade.reason);
+
+    EXPECT_FALSE(ToKicadDowngrade(schematic::ToSavedFilesJson({}, {}), "beacon", true).has_value());
+}
+
+// A named new schematic: the project file names its renamed root sheet and itself, so a released KiCad (which
+// does not mend a root sheet it can't find) opens the copy; the rest of the text is KiCad's, byte for byte.
+TEST(SchematicMappingTest, ARenamedProjectFileNamesItsRenamedRootSheet)
+{
+    const std::string project =
+        "{\n  \"meta\": {\n    \"filename\": \"perfboard.kicad_pro\",\n    \"version\": 3\n  },\n"
+        "  \"schematic\": {\n    \"top_level_sheets\": [\n      {\n        \"filename\": "
+        "\"perfboard.kicad_sch\",\n        \"name\": \"perfboard\",\n        \"uuid\": \"u\"\n"
+        "      }\n    ],\n    \"z\": 0.15\n  },\n  \"text_variables\": {}\n}\n";
+    std::string expected = project;
+    for (const auto& [from, to] :
+         {std::pair<std::string, std::string>{"\"perfboard.kicad_pro\"", "\"beacon.kicad_pro\""},
+          {"\"perfboard.kicad_sch\"", "\"beacon.kicad_sch\""}}) {
+        expected.replace(expected.find(from), from.size(), to);
+    }
+    const std::map<std::string, std::string> newest{{"perfboard.kicad_sch", "root"},
+                                                    {"perfboard.kicad_pro", project}};
+    std::vector<std::string> warnings;
+    EXPECT_EQ(ToExportFiles(schematic::ToSavedFilesJson(newest, {}), "beacon", true, warnings)
+                  .at("beacon.kicad_pro"),
+              expected);
+    EXPECT_EQ(ToExportFiles(schematic::ToSavedFilesJson(newest, {}), "beacon", false, warnings)
+                  .at("perfboard.kicad_pro"),
+              project); // an opened project's files keep their names, and so does its project file
+    schematic::SchDowngrade downgrade;
+    downgrade.target = "KiCad 10.0";
+    downgrade.outcome = schematic::SchDowngradeOutcome::k_Written;
+    downgrade.files = newest;
+    const auto written = ToKicadDowngrade(schematic::ToSavedFilesJson(newest, {}, downgrade), "beacon", true)
+                             .value_or(pb::KicadDowngrade{});
+    ASSERT_TRUE(written.files().contains("beacon.kicad_pro"));
+    EXPECT_EQ(written.files().at("beacon.kicad_pro"), expected);
 }
 
 TEST(SchematicMappingTest, NamesAndStatuses)

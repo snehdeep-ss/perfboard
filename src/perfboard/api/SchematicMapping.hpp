@@ -61,6 +61,8 @@ ToWorkerTransaction(const engine::v2::SchematicTransaction& transaction);
 // M8b2-T8: the re-layout's sheets as the caller named them ("/" the root page; none: every page), checked by
 // the worker (UNKNOWN_SHEET, in the answer's transaction_error).
 [[nodiscard]] std::string LayoutParams(const google::protobuf::RepeatedPtrField<std::string>& sheets);
+// M8b3-T6: save_copy's params: {} with no target, else the release and whether the loss is accepted.
+[[nodiscard]] std::string SaveCopyParams(std::string_view kicadTarget, bool shouldAcceptLoss);
 
 // A new schematic's name (NewSchematic.name), or why it can't be one (BAD_SCHEMATIC_NAME).
 [[nodiscard]] std::optional<kernel::ErrorInfo> CheckSchematicName(std::string_view name);
@@ -109,10 +111,17 @@ struct SheetAnswer
 
 // The worker's `save_copy` answer as Export's files, a new schematic's two root files ("perfboard.kicad_sch",
 // "perfboard.kicad_pro") renamed after `name` (unless a sheet of the copy has that file name already: then
-// they keep theirs, and a warning says so); the worker's notes are added to `warnings`.
+// they keep theirs, and a warning says so); the project file's own name and its root sheet's file name in it
+// ("meta.filename", "schematic.top_level_sheets[].filename") follow the new name; the worker's notes are
+// added to `warnings`.
 [[nodiscard]] std::map<std::string, std::string> ToExportFiles(std::string_view resultJson,
                                                                std::string_view name, bool isNewSchematic,
                                                                std::vector<std::string>& warnings);
+// M8b3-T6: the worker's copy for an older KiCad in its `save_copy` answer, as Export's KicadDowngrade (the
+// target, its schematic file version, the outcome, the files renamed as ToExportFiles renames them, KiCad's
+// report and reason); nothing when the answer has none (no kicad_target was asked).
+[[nodiscard]] std::optional<engine::v2::KicadDowngrade>
+ToKicadDowngrade(std::string_view resultJson, std::string_view name, bool isNewSchematic);
 
 // The worker's `journal` answer: the journal's text (every line, as `perfboard-schematic run --journal`
 // writes it).

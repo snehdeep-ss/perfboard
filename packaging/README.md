@@ -1,23 +1,25 @@
 # packaging: perfboard's container image (L1-T5)
 
-One image holds everything a user needs to let Claude work on their KiCad board: `perfboard-engine`, the five KiCad
-libraries and the three data files it reads, and the MCP adapter with its locked Python packages. Claude Code or
-Claude Desktop starts it over stdio (MCP's plain pipe: no ports), with the user's project folder mounted at
-`/boards`. Not in it, by the launch plan's decisions: Freerouting, KiCad's footprint libraries, any telemetry. The
+One image holds everything a user needs to let Claude work on their KiCad board: `perfboard-engine`, the schematic
+worker `perfboard-schematic` it starts (since 0.2.0; ADR-0030), the KiCad libraries and the three data files they
+read, and the MCP adapter with its locked Python packages. Claude Code or Claude Desktop starts it over stdio
+(MCP's plain pipe: no ports), with the user's project folder mounted at `/boards`. Not in it, by the launch plan's decisions: Freerouting, KiCad's footprint libraries, any telemetry. The
 entry point starts the adapter with `--no-freerouting`: `route_board` offers perfboard's in-house router only (no
 `rip_up`), and a route that names Freerouting gets a plain answer ("Freerouting is not in this build of
-perfboard ...: build perfboard from source") and changes nothing (BACKLOG B494).
+perfboard ...: build perfboard from source") and changes nothing (BACKLOG B494). The schematic tools are off unless
+the image is started as `IMAGE mcp --schematic` (below, "The schematic tools"): without it the image offers 0.1.0's
+tools and instructions, unchanged.
 
 | File | What |
 |---|---|
 | `make-image.sh` | builds the image in one go from the checked-out commit (build machine only: it starts a full build) |
 | `Dockerfile` | the image; only `make-image.sh` stages its context |
-| `Dockerfile.build`, `container-build.sh` | the build container (the compilers and libraries, from the same Ubuntu day as the image) and the script that runs inside it: builds the engine at `/srv/perfboard` and stages it (L1-F4, B495) |
-| `perfboard-entry.sh` | the entry point, `/opt/perfboard/bin/perfboard` in the image: `mcp` (the default), `doctor`, `demo`, `engine ...`, `version`, `--version` |
+| `Dockerfile.build`, `container-build.sh` | the build container (the compilers and libraries, from the same Ubuntu day as the image) and the script that runs inside it: builds the engine and the schematic worker at `/srv/perfboard` and stages both (L1-F4, B495) |
+| `perfboard-entry.sh` | the entry point, `/opt/perfboard/bin/perfboard` in the image: `mcp` (the default; `mcp --schematic` adds the schematic tools), `doctor`, `demo`, `engine ...`, `version`, `--version` |
 | `scan-image.sh` | looks for strings in every file's contents, file names, link targets, labels and history of an image; fails closed (`check-image.sh` step 12 uses it) |
-| `check-image.sh` | proves an image: size, no network, `hello`, one MCP session, the version, file owners, the folder unchanged (also with KiCad's two lock files held through a session, as KiCad holds them: step 7b, exit check 6), licences (8b: KiCad's and its bundled libraries', against KiCad's folder list at the pin), `doctor`, `demo` |
+| `check-image.sh` | proves an image: size, no network, `hello`, one MCP session, the version, file owners, the folder unchanged (also with KiCad's two lock files held through a session, as KiCad holds them: step 7b, exit check 6), licences (8b: KiCad's and its bundled libraries', against KiCad's folder list at the pin), `doctor`, `demo`, the schematic part (13: `ldd` of both programs, one session with `mcp --schematic`); with `BASELINE_IMAGE` (or `BASELINE_TOOLS`, that image's saved tool list), the default tool list against the last release's (4b) |
 | `kicad-licences.sh`, `kicad-thirdparty-licences.txt` | KiCad's licence files and those of each library in KiCad's `thirdparty/` (the engine has many built in): `copy` puts them in the image at their own paths with an index, `check` proves a copy against KiCad's folder list at the pin; the list names the texts for the few libraries with no licence file of their own, and the notices of others' code inside KiCad's own folders |
-| `mcp_check.py` | the scripted MCP session `check-image.sh` runs, started the way Claude starts the image: open, place, route, full DRC, the physics checks (`check_physics`, exit check 4), picture, save |
+| `mcp_check.py` | the scripted MCP session `check-image.sh` runs, started the way Claude starts the image: open, place, route, full DRC, the physics checks (`check_physics`, exit check 4), picture, save; `--steps schematic` the schematic session, `--steps tools` the tool list only |
 | `spike/s1`, `spike/s1b` | L1-S1 and S1b's throwaway scripts (KiCad 9 and 10 opening our files); kept for later checks |
 
 ## Build it (on the build machine)
@@ -27,11 +29,13 @@ packaging/check-image.sh localhost/perfboard:<short commit>
 ```
 `make-image.sh` refuses a tree with changed tracked files: the image is made from a commit. It builds the build
 container (once; Podman keeps it), runs `scripts/build.sh` in it (below), runs `scripts/mcp-setup.sh` on the host,
-then stages `build/image/ctx/`: the engine, the KiCad libraries `ldd` finds in that build (each under the name the
-engine asks for), `schemas/*.json`, the adapter in the repo's layout, `uv.lock`'s packages as a hashed requirements
-file, the licence files and a `VERSION` file. Out: `build/image/<short commit>/` with the build logs, the size,
+then stages `build/image/ctx/`: the engine and the schematic worker, the KiCad libraries `ldd` finds in that build
+for either (each under the name the program asks for), `schemas/*.json`, the adapter in the repo's layout,
+`uv.lock`'s packages as a hashed requirements file, the licence files and a `VERSION` file. Out: `build/image/<short commit>/` with the build logs, the size,
 `build-machine.txt` (this machine's home folder and user name, for `check-image.sh` step 12; never in the repo or
-the image) and (Podman) `manifest.txt`: every file in the image with its mode, owner, size and sha256.
+the image), `perfboard-engine.system-libraries.txt` and `perfboard-schematic.system-libraries.txt` (the system
+libraries each links, as `ldd` found them in the build container; the log names those only the worker needs) and
+(Podman) `manifest.txt`: every file in the image with its mode, owner, size and sha256.
 `CONTAINER_TOOL=docker` builds with Docker instead (not tried here; no manifest then).
 
 ## The build container (L1-F4, B495)
@@ -84,7 +88,7 @@ Every line has `-i` (MCP talks over stdin and stdout), `--rm` (nothing kept afte
 init passes Claude's stop signal on, so `docker stop` doesn't wait 10 s and kill), `--network none` (the engine
 needs no network: the check runs every session that way) and no port.
 
-**Pull the image first** (`podman pull IMAGE` or `docker pull IMAGE`, about 185 MB). Otherwise the first session
+**Pull the image first** (`podman pull IMAGE` or `docker pull IMAGE`, about 290 MB). Otherwise the first session
 pulls it while Claude waits for the server to start, and Claude may give up first. If a start is still too slow,
 Claude Code takes a longer start timeout in milliseconds: `MCP_TIMEOUT=60000 claude`.
 
@@ -143,6 +147,24 @@ On Fedora or RHEL (SELinux), add `--security-opt label=disable`, so the containe
 `:Z` on the mount**: it relabels the folder and everything in it on the host for good, which harms a folder that
 other programs use (a home folder, for one).
 
+### The schematic tools (0.2.0): `mcp --schematic`
+**Keep `--network none` with the switch.** The worker's ERC loads the project's symbol libraries as `kicad-cli`
+does (`src/perfboard/kicad_sch/SchematicErc.cpp`). A project whose `sym-lib-table` names a KiCad HTTP library could
+make KiCad's code call that address if the container had a network (not checked or blocked yet: BACKLOG B974).
+The image carries the schematic worker, and the engine finds it beside itself in `/opt/perfboard/bin/` with no
+setting. Its tools (open, change by meaning, lay out, ERC, sheets, pictures, save; the adapter's README) are **off
+by default**: add the two words `mcp --schematic` after the image's name in any line above, for example
+```bash
+claude mcp add perfboard -- podman run -i --rm --init --network none -v "$PWD":/boards IMAGE mcp --schematic
+```
+(in `claude_desktop_config.json`: `..., "IMAGE", "mcp", "--schematic"]`). Without it the image gives exactly 0.1.0's
+24 tools and instructions (`check-image.sh` step 4b compares them with a baseline image). `save_schematic` writes into
+`perfboard-out/<folder>/` like `save_board`, as the folder's owner. `IMAGE version`, `IMAGE --version` and `doctor`
+(an `[info]` line after its checks) say whether the schematic part is here; a worker that is there but does not start
+fails doctor's versions check ("pull the image again"). Nothing new ships for it: no schematic demo, no symbol
+library (the AI gives each symbol's KiCad text); `check-image.sh` step 13 opens the mounted multichannel demo's own
+schematic read only and draws a new one from our test transactions, both from the host.
+
 ### Check that it works: `doctor` (L1-T6)
 After the pull, and before connecting Claude, run it once from the project folder:
 ```bash
@@ -158,7 +180,7 @@ the image at `/opt/perfboard/third_party/kicad/demos/ecc83/`) opens; the version
 its commit, its KiCad by name and commit, the newest board file it reads); the demo board routes completely; the board
 file versions it writes (the newest, and one for each older KiCad the engine names: each file must hold the version
 the engine said); `/boards` is readable and holds a `.kicad_pcb`; `perfboard-out/` in it can be written; the
-engine stops. With no `-v`, or with `:ro` on it, it fails with a clear line, and the fix in the same line:
+engine stops. Then one `[info]` line says whether the schematic part is here (0.2.0). With no `-v`, or with `:ro` on it, it fails with a clear line, and the fix in the same line:
 ```bash
 podman run --rm --init --network none IMAGE doctor                       # no folder mounted: exit 1
 podman run --rm --init --network none -v "$PWD":/boards:ro IMAGE doctor  # read-only: exit 1
@@ -233,6 +255,11 @@ entry point for whoever runs. In `mcp` mode the adapter's own rule keeps the mou
 it; mount with `:ro` for that.
 
 ## What is in the image
+**Since 0.2.0 the image is bigger, for every user, with the switch or not:** 784,929,877 bytes unpacked and about
+277 MB as `gzip -6` of `podman save` (the check image `96545594`, 2026-11-30), with 334 packages. The worker links
+wxWidgets' web view, so WebKitGTK, GStreamer, ICU and libxml2 come in (BACKLOG B973 wins that back). The table
+below is 0.1.0's and has not been measured again.
+
 Measured on the image of `d28c949` (2026-11-18): **479,878,186 bytes unpacked** (Podman's size), **173,391,368
 bytes** as `gzip -6` of `podman save` (about what a pull downloads). L1-S2's spike was 867 MB and 316 MB.
 
@@ -268,7 +295,7 @@ type, 100 % of 200 connections and 42 vias, the picture's size). Sizes are the p
 | OpenCASCADE's data files and its Draw tool (no STEP export in a session) | `occt-misc`, `libocct-draw-7.6t64`, `libtcl8.6`, `libtk8.6` | 72 MB |
 | icon themes and GTK's data (no window is ever made) | `humanity-icon-theme`, `adwaita-icon-theme`, `ubuntu-mono`, `hicolor-icon-theme`, `libgtk-3-common`, ... | 49 MB |
 | systemd and D-Bus | `systemd`, `dbus`, `dconf-service`, ... (14) | 21 MB |
-| ICU and libxml2 | `libicu74`, `libxml2` | 37 MB |
+| ICU and libxml2 (back in since 0.2.0: the schematic worker's WebKitGTK links them) | `libicu74`, `libxml2` | 37 MB |
 | **all five** | 50 packages | **360 MB** |
 
 Also gone after building: pip and `python3-venv` with its wheels. dpkg removes the five groups with
@@ -308,7 +335,8 @@ The engine says its own version: `IMAGE engine --version` prints perfboard's ver
 writes, and the source address (`--source`, or "not published yet"). Since L1-F4 the image's label and `VERSION` file
 take that version (`make-image.sh` refuses a `--version` that differs), `--source` goes into the build, `IMAGE version`
 prints the `VERSION` file and then the engine's lines, and `IMAGE --version` runs the adapter's `--version` (the
-adapter's line, then the engine's lines; its fix words in the image are "pull the image again."). `check-image.sh`
+adapter's line, then the engine's lines; its fix words in the image are "pull the image again."). Since 0.2.0 both
+end with one line on the schematic part (here, not in the image, or broken). `check-image.sh`
 checks all three print the four facts.
 
 ## The licences and the source

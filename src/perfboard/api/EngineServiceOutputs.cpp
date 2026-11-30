@@ -1,5 +1,5 @@
 // EngineService's outputs: Export, the format "kicad" only (D1-T17d; the other formats are M8c's), also for
-// an older KiCad through KiCad's own downgrade (L1-T3).
+// an older KiCad through KiCad's own downgrade (L1-T3; a schematic's since M8b3-T6, in the worker).
 
 #include "perfboard/api/EngineService.hpp"
 #include "perfboard/api/GrpcErrors.hpp"
@@ -46,13 +46,13 @@ std::optional<grpc::Status> RefusedAsk(grpc::ServerContext& context, const pb::E
     if (request.kicad_target().empty() && request.accept_loss()) {
         return ErrorStatus(context, grpc::StatusCode::INVALID_ARGUMENT,
                            MakeErrorInfo(error_code::k_unsupportedField, "accept_loss without a kicad_target",
-                                         "accept_loss is for a board written for an older KiCad: name the "
+                                         "accept_loss is for files written for an older KiCad: name the "
                                          "kicad_target too, or leave accept_loss out"));
     }
     if (!request.kicad_target().empty() && !kernel::Session::IsKicadTarget(request.kicad_target())) {
         return ErrorStatus(context, grpc::StatusCode::INVALID_ARGUMENT,
                            MakeErrorInfo(error_code::k_unknownKicadTarget,
-                                         "KiCad can't write a board for \"" + request.kicad_target() + "\"",
+                                         "KiCad can't write files for \"" + request.kicad_target() + "\"",
                                          "ask for one of " + kernel::Session::KicadTargetNames() +
                                              ", or no kicad_target for the newest format only"));
     }

@@ -26,6 +26,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -463,27 +464,27 @@ grpc::Status EngineService::ExportSchematicOnBoard(grpc::ServerContext& context,
                                                    const pb::ExportRequest& request,
                                                    pb::ExportResponse& response)
 {
-    if (!request.kicad_target().empty() || request.accept_loss()) {
-        return ErrorStatus(
-            context, grpc::StatusCode::INVALID_ARGUMENT,
-            MakeErrorInfo(error_code::k_unsupportedField,
-                          "kicad_target and accept_loss are for a board (a schematic for an older "
-                          "KiCad comes in M8b-3, B511)",
-                          "leave them unset: the files are for our pinned KiCad"));
-    }
+    // Export's own checks (RefusedAsk) took the format, accept_loss without a target and an unknown target.
     if (auto problem = CheckSchematicSession(context, request.branch())) {
         return *std::move(problem);
     }
-    auto answer = CallWorker(context, "save_copy", "{}");
+    auto answer =
+        CallWorker(context, "save_copy", SaveCopyParams(request.kicad_target(), request.accept_loss()));
     if (auto* status = std::get_if<grpc::Status>(&answer)) {
         return *status;
     }
     std::vector<std::string> warnings;
     std::map<std::string, std::string> files;
+    std::optional<pb::KicadDowngrade> downgrade;
     if (auto lost = MapAnswer(context, [&] {
-            files = ToExportFiles(std::get<std::string>(answer), m_schematicName, m_isNewSchematic, warnings);
+            const std::string& result = std::get<std::string>(answer);
+            files = ToExportFiles(result, m_schematicName, m_isNewSchematic, warnings);
+            downgrade = ToKicadDowngrade(result, m_schematicName, m_isNewSchematic);
         })) {
         return *std::move(lost);
+    }
+    if (downgrade) {
+        *response.mutable_downgrade() = *std::move(downgrade);
     }
     for (auto& [name, bytes] : files) {
         (*response.mutable_files())[name] = std::move(bytes);

@@ -19,6 +19,7 @@ add_library( perfboard_kicad_sch OBJECT
     NewFolder.cpp
     PipeServer.cpp
     ProjectFolder.cpp
+    SchematicDowngrade.cpp
     SchematicEditor.cpp
     SchematicErc.cpp
     SchematicFields.cpp

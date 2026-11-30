@@ -27,6 +27,7 @@
 #include <string>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -306,6 +307,103 @@ TEST_F(SchematicApiTest, AnExportOpensAgainReadOnlyWithTheSameErcAndSheets)
         }
         EXPECT_FALSE(applied.apply_result().committed());
         EXPECT_EQ(applied.apply_result().transaction_error().code(), "READ_ONLY_PROJECT");
+    }
+    std::error_code ignored;
+    std::filesystem::remove_all(root, ignored);
+}
+
+// M8b3-T6: Export with kicad_target on a schematic session: every sheet and the project file for KiCad 10.0
+// and 9.0 by KiCad's own downgrade, the same bytes when asked again, stamped with the release's file version;
+// the 10.0 copy opened in a second engine has the same sheets' views and ERC as the session. An unknown
+// target and accept_loss alone are refused, as for a board.
+TEST_F(SchematicApiTest, AnExportForAnOlderKicadHasEverySheetAndOpensAgain)
+{
+    const std::vector<std::string> lines = BeaconLines();
+    const std::string session = OpenNew("beacon");
+    for (std::size_t i = 0; i < k_transactions; ++i) {
+        EXPECT_TRUE(Apply(lines[i], session).committed());
+    }
+    const SessionFacts drawn = FactsOf(Stub(), session);
+    const auto exportFor = [&](const std::string& target, pb::ExportResponse& exported) {
+        pb::ExportRequest request;
+        *request.mutable_branch() = Branch(session);
+        request.add_formats("kicad");
+        request.set_kicad_target(target);
+        grpc::ClientContext context;
+        return Stub().Export(&context, request, &exported);
+    };
+    pb::ExportResponse ten;
+    pb::ExportResponse tenAgain;
+    pb::ExportResponse nine;
+    ASSERT_TRUE(exportFor("10.0", ten).ok());
+    ASSERT_TRUE(exportFor("KiCad 10.0", tenAgain).ok());
+    ASSERT_TRUE(exportFor("9.0", nine).ok());
+    for (const auto& [exported, version] :
+         {std::pair{&ten, std::string("20260306")}, std::pair{&nine, std::string("20250114")}}) {
+        const pb::KicadDowngrade& downgrade = exported->downgrade();
+        ASSERT_EQ(downgrade.outcome(), pb::KicadDowngrade::OUTCOME_WRITTEN) << downgrade.reason();
+        EXPECT_EQ(std::to_string(downgrade.file_version()), version);
+        EXPECT_TRUE(downgrade.changes().empty()) << downgrade.changes(0).feature();
+        ASSERT_EQ(downgrade.files_size(), exported->files_size());
+        for (const auto& [name, bytes] : exported->files()) {
+            ASSERT_TRUE(downgrade.files().contains(name)) << name;
+            if (name.ends_with(".kicad_sch")) {
+                EXPECT_NE(downgrade.files().at(name).find("(version " + version + ")"), std::string::npos)
+                    << name;
+            }
+        }
+    }
+    // File by file: a proto map's serialized order is not fixed, so the messages' bytes are not compared.
+    ASSERT_EQ(ten.downgrade().files_size(), tenAgain.downgrade().files_size());
+    for (const auto& [name, bytes] : ten.downgrade().files()) {
+        ASSERT_TRUE(tenAgain.downgrade().files().contains(name)) << name;
+        EXPECT_TRUE(bytes == tenAgain.downgrade().files().at(name)) << name << " differs when asked again";
+    }
+    pb::ExportResponse refused;
+    const Outcome unknown = Call([&](grpc::ClientContext& context) {
+        pb::ExportRequest request;
+        *request.mutable_branch() = Branch(session);
+        request.add_formats("kicad");
+        request.set_kicad_target("8.0");
+        return Stub().Export(&context, request, &refused);
+    });
+    EXPECT_EQ(unknown.errorCode, code::k_unknownKicadTarget);
+    const Outcome lossAlone = Call([&](grpc::ClientContext& context) {
+        pb::ExportRequest request;
+        *request.mutable_branch() = Branch(session);
+        request.add_formats("kicad");
+        request.set_accept_loss(true);
+        return Stub().Export(&context, request, &refused);
+    });
+    EXPECT_EQ(lossAlone.errorCode, code::k_unsupportedField);
+    // The downgrades left the live session as it was: the same views and ERC, and it still takes a change.
+    const SessionFacts after = FactsOf(Stub(), session);
+    EXPECT_EQ(after.views, drawn.views);
+    EXPECT_EQ(after.erc.errors(), drawn.erc.errors());
+    EXPECT_EQ(after.erc.warnings(), drawn.erc.warnings());
+    EXPECT_TRUE(Apply(lines[k_transactions], session).committed());
+    Close(session);
+
+    std::string root = (std::filesystem::temp_directory_path() / "perfboard-e2e-older-XXXXXX").string();
+    ASSERT_NE(mkdtemp(root.data()), nullptr);
+    std::filesystem::create_directory(std::filesystem::path(root) / "beacon");
+    for (const auto& [name, bytes] : ten.downgrade().files()) {
+        std::ofstream(std::filesystem::path(root) / "beacon" / name, std::ios::binary) << bytes;
+    }
+    {
+        EngineProcess second(root);
+        pb::OpenSessionRequest open;
+        open.set_schematic_project_path("beacon/beacon.kicad_pro");
+        pb::OpenSessionResponse opened;
+        {
+            grpc::ClientContext context;
+            const grpc::Status status = second.Stub().OpenSession(&context, open, &opened);
+            ASSERT_TRUE(status.ok()) << status.error_message();
+        }
+        const SessionFacts reopened = FactsOf(second.Stub(), opened.session_info().session_id());
+        EXPECT_EQ(reopened.views, drawn.views);
+        EXPECT_EQ(reopened.erc.errors(), drawn.erc.errors());
+        EXPECT_EQ(reopened.erc.warnings(), drawn.erc.warnings());
     }
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);

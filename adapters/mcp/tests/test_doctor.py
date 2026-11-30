@@ -7,6 +7,7 @@ engine, in the image, are packaging/check-image.sh's `doctor` step.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import errno
 import getpass
 import os
@@ -22,14 +23,14 @@ import pytest
 from kicad_submodule import needs_kicad
 from perfboard.engine.v2 import perfboard_engine_pb2 as pb
 
-from perfboard_mcp import __version__, answers, doctor
+from perfboard_mcp import __version__, answers, doctor, schematicpart
 from perfboard_mcp.engine import EngineError, repo_root
 
 BOARD_FILE = b"(kicad_pcb\n\t(version 20241229)\n\t(generator pcbnew)\n)\n"
 ENGINE_WORDS = "engine abc1234, KiCad def5678"
 # What an engine says of itself (B667, L1-T10): KiCad's order, newest release first.
 FACTS = pb.EngineFacts(
-    version="0.1.0",
+    version=__version__,
     engine_commit="abc1234",
     kicad_version="KiCad nightly 10.99.0",
     kicad_commit="def5678",
@@ -231,8 +232,8 @@ def test_the_lines_say_the_facts(project: Path, demo: Path) -> None:
     checks, _ = run_doctor(config(project, demo))
     lines = by_name(checks)
     assert lines["versions"].text == (
-        "perfboard 0.1.0 (engine abc1234), built on KiCad nightly 10.99.0 (commit def5678); it reads board "
-        "files up to version 20261031 (newer ones are refused with both versions)"
+        f"perfboard {__version__} (engine abc1234), built on KiCad nightly 10.99.0 (commit def5678); it "
+        "reads board files up to version 20261031 (newer ones are refused with both versions)"
     )
     assert "joined all 40 connections" in lines["demo board routes"].text
     written = lines["board files it writes"].text
@@ -497,11 +498,50 @@ def test_an_engine_that_disagrees_with_the_adapters_table_fails(project: Path, d
 def test_another_version_label_is_a_note(project: Path, demo: Path) -> None:
     facts = pb.EngineFacts()
     facts.CopyFrom(FACTS)
-    facts.version = "0.2.0"
+    facts.version = "9.9.9"
     line = by_name(run_doctor(config(project, demo), FakeRunning(FakeEngine(facts=facts)))[0])["versions"]
     assert line.is_ok
-    assert line.text.endswith(f"; note: the engine is version 0.2.0, this adapter {__version__}")
+    assert line.text.endswith(f"; note: the engine is version 9.9.9, this adapter {__version__}")
     assert "note" not in by_name(run_doctor(config(project, demo))[0])["versions"].text
+
+
+def test_the_versions_line_says_whether_the_schematic_part_is_here(
+    tmp_path: Path, project: Path, demo: Path
+) -> None:
+    """0.2.0: the worker beside the engine. Not there is fine (the part is optional); there and starting says
+    how to turn its tools on (an [info] line after the checks); there but not starting fails the versions
+    check, with the fix."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    worker = folder / "perfboard-schematic"
+    for container, switch, fix in (
+        (False, "start the adapter with --schematic", "--target perfboard-schematic"),
+        (True, "start the image as `mcp --schematic`", "pull the image again"),
+    ):
+        settings = dataclasses.replace(
+            config(project, demo, container=container), binary=folder / "perfboard-engine"
+        )
+        worker.write_text("#!/bin/sh\necho 'usage:' >&2\nexit 2\n")
+        worker.chmod(0o755)
+        found = doctor.Doctor(settings, starter(FakeRunning(FakeEngine())))
+        checks = asyncio.run(found.run())
+        assert all(check.is_ok for check in checks)
+        lines = doctor.report(checks, settings, 1.0, found.schematic_part).splitlines()
+        assert lines[-2] == (
+            f"[info] the schematic part is here (perfboard-schematic); its tools are off unless you {switch}"
+        )
+        assert lines[-1] == "RESULT: all 8 checks ok (1.0 s)"
+        worker.write_text("#!/bin/sh\nexit 1\n")
+        checks, _ = run_doctor(settings)
+        line = by_name(checks)["versions"]
+        assert line.status == "FAIL"
+        assert line.text == (
+            "the schematic part is broken: perfboard-schematic is beside the engine, but it did not start "
+            "(exit 1)."
+        )
+        assert fix in line.fix
+        assert str(tmp_path) not in line.line()
+        assert by_name(checks)["demo board routes"].is_ok  # the board part's checks go on
 
 
 def test_a_build_with_no_git_says_unknown(project: Path, demo: Path) -> None:
@@ -546,6 +586,10 @@ def test_the_report_is_short_and_holds_nothing_of_this_machine(
     lines = text.splitlines()
     assert len(lines) == 11, text  # a heading, what it writes, 8 checks, the result
     assert lines[-1] == "RESULT: all 8 checks ok (1.2 s)"
+    missing = doctor.report(checks, config(project, demo), 1.2, schematicpart.SchematicPart("missing"))
+    assert missing.splitlines()[-2] == (
+        "[info] the schematic part is not in this install (no perfboard-schematic beside the engine)"
+    )
     assert max(len(line) for line in lines) < 230
     assert "no network" in lines[0] and "removed before it ends" in lines[1]
     for private in (str(tmp_path), str(Path.home()), os.uname().nodename):

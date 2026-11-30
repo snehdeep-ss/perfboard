@@ -63,6 +63,30 @@ std::optional<CommandLine> ParseSessionOptions(const std::span<char*> args, cons
     return line;
 }
 
+// save-copy's new folder (args[3]) and its options from args[4] on (M8b3-T6): --kicad-target <release> and
+// --accept-loss, each at most once; --accept-loss only with --kicad-target.
+std::optional<CommandLine> ParseSaveCopyOptions(const std::span<char*> args, CommandLine line)
+{
+    if (args.size() < 4) {
+        return std::nullopt;
+    }
+    line.newFolder = args[3];
+    for (std::size_t i = 4; i < args.size(); ++i) {
+        const std::string_view option = args[i];
+        if (option == "--accept-loss" && !line.shouldAcceptLoss) {
+            line.shouldAcceptLoss = true;
+        } else if (option == "--kicad-target" && line.kicadTarget.empty() && i + 1 < args.size()) {
+            line.kicadTarget = args[++i];
+        } else {
+            return std::nullopt;
+        }
+    }
+    if (line.shouldAcceptLoss && line.kicadTarget.empty()) {
+        return std::nullopt;
+    }
+    return line;
+}
+
 } // namespace
 
 std::optional<CommandLine> ParseCommandLine(const std::span<char*> args)
@@ -92,11 +116,7 @@ std::optional<CommandLine> ParseCommandLine(const std::span<char*> args)
         return ParseReadabilityOptions(args, line);
     }
     if (line.command == "save-copy") {
-        if (args.size() != 4) {
-            return std::nullopt;
-        }
-        line.newFolder = args[3];
-        return line;
+        return ParseSaveCopyOptions(args, line);
     }
     const bool isErc = line.command == "erc";
     if (line.command != "netlist" && !isErc) {

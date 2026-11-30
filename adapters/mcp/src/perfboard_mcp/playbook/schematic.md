@@ -221,10 +221,14 @@ perfboard's own rules for it. A refusal's code (in capitals) comes back in the t
     "Schematics (M8b-T9, `--schematic`)" (the tools there are, and the saved files' format); perfboard,
     docs/adr/0030-schematic-in-a-worker-program.md, section "Consequences" (the netlist to the board comes later)
 - **Rule:** `save_schematic` writes the sheets and the project file into a new folder under `perfboard-out/`
-  that the user names, never over a file. KiCad's view settings (`.kicad_prl`) are not copied. A copy of an
-  opened project is what KiCad's loading made of it: a sheet an older KiCad wrote may differ in more than its
-  version.
-  - **Why:** the user's own files are never changed; KiCad's load can change an older file.
+  that the user names, never over a file. KiCad's view settings (`.kicad_prl`) are not copied. The files are
+  saved for the user's KiCad by KiCad's own downgrade (an opened project's release; a new schematic's KiCad
+  10.0); if KiCad would have to cut something they stay in the newest format, and accept_loss is passed only
+  after the user agreed to the losses the answer named. A copy of an opened project is what KiCad's loading
+  made of it: a sheet an older KiCad wrote may differ in more than its version.
+  - **Why:** the user's own files are never changed; KiCad's load can change an older file; a released KiCad
+    can't open the newest format.
   - **Check:** `save_schematic` (its answer)
-  - **Source:** perfboard, src/perfboard/kicad_sch/README.md, section "Main types" (`SaveSchematicCopy`); perfboard,
+  - **Source:** perfboard, src/perfboard/kicad_sch/README.md, section "Main types" (`SaveSchematicCopy`,
+    `DowngradeSchematicCopy`); perfboard,
     docs/upstream/kicad-schematic-old-file-first-save.md, section "Cause 1: hidden text in a library symbol"

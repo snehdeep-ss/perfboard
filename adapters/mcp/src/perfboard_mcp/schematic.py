@@ -378,11 +378,123 @@ def erc_answer(report: pb.CheckReport, max_findings: int) -> str:
     return answers.fit("\n".join(lines))
 
 
-def save_answer(folder: str, files: Sequence[tuple[str, int]], notes: Sequence[str], opened: bool) -> str:
-    """Where the copy went, each file with its size, and what it is not: the view settings, and for an opened
-    project, the original files."""
+# The newest schematic file version each KiCad release reads, oldest first (KiCad's own list of downgrade
+# targets, include/downgrade_target.h: m_schVersion), as the engine's Export names them (M8b3-T6).
+SCH_KICAD_RELEASES = ((20250114, "9.0"), (20260306, "10.0"))
+# The release a new schematic is saved for: it has no file of the user's to go by, and KiCad 10.0 is the
+# newest release (B511).
+NEW_SCHEMATIC_TARGET = "10.0"
+
+
+def sheet_file_version(text: bytes) -> int | None:
+    """The `(version N)` near the top of a .kicad_sch file; None if it isn't there."""
+    match = re.search(rb"\(version\s+(\d{8})\)", text[:500])
+    return int(match.group(1)) if match else None
+
+
+def root_sheet(path: Path) -> Path | None:
+    """The root .kicad_sch of a project named as project_path gives it (its .kicad_pro, root sheet or folder);
+    None when there is no one root sheet to read."""
+    if path.is_dir():
+        projects = sorted(path.glob("*.kicad_pro"))
+        path = projects[0] if len(projects) == 1 else path
+    root = path.with_suffix(".kicad_sch") if path.suffix in _PROJECT_ENDINGS else path
+    return root if root.is_file() else None
+
+
+def project_file_version(path: Path | None) -> int | None:
+    """The file version of an opened project's root sheet: the KiCad the user's files are for."""
+    root = root_sheet(path) if path is not None else None
+    if root is None:
+        return None
+    try:
+        with root.open("rb") as file:
+            return sheet_file_version(file.read(500))
+    except OSError:
+        return None
+
+
+def kicad_target_for(version: int | None, is_new: bool) -> str:
+    """The KiCad release save_schematic saves for (M8b3-T6): for an opened project, the oldest release that
+    reads its root sheet, so a KiCad 9 project goes back as KiCad 9 files and a KiCad 10 one is not cut down
+    to 9; for a new schematic, the newest release; "" for files newer than every release (a nightly's) or of
+    an unknown version: then the newest format only."""
+    if is_new:
+        return NEW_SCHEMATIC_TARGET
+    if version is None:
+        return ""
+    return next((name for newest, name in SCH_KICAD_RELEASES if version <= newest), "")
+
+
+def kicad_that_opens(version: int | None) -> str:
+    """Which KiCad opens schematic files of this version, in one sentence."""
+    if version is None:
+        return "KiCad, if it knows the files' format (their version could not be read)"
+    refused = " and ".join(name for newest, name in SCH_KICAD_RELEASES if version > newest)
+    first = next((name for newest, name in SCH_KICAD_RELEASES if version <= newest), None)
+    if first is not None:
+        return f"KiCad {first} or newer" + (f"; KiCad {refused} refuses them" if refused else "")
+    return (
+        f"a KiCad nightly (10.99) whose file format is dated {version} or later; KiCad {refused} refuse them "
+        "(the format is newer than they know)"
+    )
+
+
+def for_users_kicad(
+    version: int | None, is_new: bool, asked: str, downgrade: pb.KicadDowngrade, accepted: bool = False
+) -> str:
+    """The line that says which KiCad the saved files are for (M8b3-T6), in save_board's words: saved for the
+    release asked (`asked`) by KiCad's own downgrade, or why they are in the newest format only. Nothing is
+    forced: files KiCad would cut down stay in the newest format, and this names the losses and how the user
+    can have the copy anyway; `accepted`: the user said yes to them."""
+    given = (
+        "a new schematic has no file of the user's to go by, and it is the newest KiCad release"
+        if is_new
+        else f"the oldest KiCad release that reads the user's files (version {version})"
+    )
+    if not asked:
+        why = "newer than every KiCad release" if version else "of a version that could not be read"
+        return f"Kept in the newest format only: the user's schematic files are {why}."
+    target = downgrade.target or f"KiCad {asked}"
+    if downgrade.outcome == pb.KicadDowngrade.OUTCOME_UNSPECIFIED:
+        return f"Kept in the newest format only: the engine did not answer for {target} (an older engine?)."
+    lost = answers.downgrade_changes(downgrade.changes)
+    if downgrade.outcome == pb.KicadDowngrade.OUTCOME_WRITTEN:
+        saved = f"Saved for {target} by KiCad's own downgrade (file {downgrade.file_version}): {given}"
+        if accepted and lost:
+            return f"{saved}. With the losses the user accepted: {lost}."
+        return f"{saved}. Nothing was approximated or left out."
+    reason = downgrade.reason or "the engine gave no reason"
+    cut = f": {lost}" if lost else ""
+    newest = (
+        f"{target} can't hold this schematic as it is{cut}. So it is saved in the newest format only, which "
+        "needs a KiCad nightly (Opens in, below); nothing was forced."
+    )
+    if downgrade.outcome == pb.KicadDowngrade.OUTCOME_REFUSED_LOSS:
+        return (
+            f"{newest} The user can still have a copy for {target} with exactly these losses: tell them what "
+            "would be lost, and only if they say yes, call save_schematic again (a new folder) with "
+            f"accept_loss true. KiCad's words: {reason}"
+        )
+    return f"{newest} No copy for {target} is possible. KiCad's words: {reason}"
+
+
+def save_answer(
+    folder: str,
+    files: Sequence[tuple[str, int]],
+    notes: Sequence[str],
+    opened: bool,
+    for_kicad: str = "",
+    opens_in: str = "",
+) -> str:
+    """Where the copy went, each file with its size, which KiCad it is for (`for_kicad`) and opens it
+    (`opens_in`), and what it is not: the view settings, and for an opened project, the original files."""
     lines = [f"saved into {folder}/ (a new folder; nothing was written over):"]
     lines.extend(f"- {name} ({answers.size_text(size)})" for name, size in files)
+    if for_kicad:
+        lines.append(for_kicad)
+    if opens_in:
+        lines.append(f"Opens in: {opens_in}.")
     lines.append(PRL_NOT_COPIED)
     if opened:
         lines.append(OPENED_COPY)

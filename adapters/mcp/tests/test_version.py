@@ -107,15 +107,49 @@ def test_the_adapter_says_its_version_and_the_engines_own_lines(
         f"perfboard-mcp {__version__} (the MCP adapter)",
         f"the engine it starts ({engine}):",
         *("  " + line for line in ENGINE_LINES),
+        "the schematic part is not in this install (no perfboard-schematic beside the engine).",
     ]
     assert run_version(capsys, "--engine-binary", str(engine)) == (code, out)  # the same every time
+
+
+def fake_worker(folder: Path, script: str) -> None:
+    """A `perfboard-schematic` beside the engine that runs `script` (a shell line)."""
+    worker = folder / "perfboard-schematic"
+    worker.write_text(f"#!/bin/sh\n{script}\n")
+    worker.chmod(0o755)
+
+
+def test_the_schematic_part_is_said_last(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """0.2.0: whether the worker beside the engine starts; the switch in the repo's or the image's words."""
+    engine = fake_engine(tmp_path, ENGINE_LINES)
+    fake_worker(tmp_path, "echo 'usage:' >&2; exit 2")
+    code, out = run_version(capsys, "--engine-binary", str(engine))
+    assert code == 0
+    assert out.splitlines()[-1] == (
+        "the schematic part is here (perfboard-schematic); its tools are off unless you start the adapter "
+        "with --schematic."
+    )
+    code, out = run_version(capsys, "--container", "--engine-binary", str(engine))
+    assert code == 0
+    assert out.splitlines()[-1] == (
+        "the schematic part is here (perfboard-schematic); its tools are off unless you start the image as "
+        "`mcp --schematic`."
+    )
+    fake_worker(tmp_path, "exit 127")
+    code, out = run_version(capsys, "--engine-binary", str(engine))
+    assert code == 0  # the board part works: a broken schematic part is said, not a failed --version
+    assert out.splitlines()[-1] == (
+        "the schematic part is broken: perfboard-schematic is beside the engine, but it did not start "
+        "(exit 127)."
+    )
+    assert str(tmp_path) not in out.splitlines()[-1]
 
 
 def test_an_engine_of_another_version_is_named(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     engine = fake_engine(tmp_path, ["perfboard-engine 9.9.9", *ENGINE_LINES[1:]])
     code, out = run_version(capsys, "--engine-binary", str(engine))
     assert code == 0
-    assert out.splitlines()[-1] == f"note: the engine is version 9.9.9, the adapter {__version__}."
+    assert out.splitlines()[-2] == f"note: the engine is version 9.9.9, the adapter {__version__}."
 
 
 def test_no_engine_is_said_plainly_with_the_fix(
@@ -179,11 +213,12 @@ def test_an_engine_that_prints_bytes_that_are_not_text_is_still_read(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     program = tmp_path / "perfboard-engine"
-    program.write_bytes(b"#!/bin/sh\nprintf 'perfboard-engine 0.1.0\\nsource: \\377\\376\\n'\n")
+    said = f"perfboard-engine {__version__}".encode()
+    program.write_bytes(b"#!/bin/sh\nprintf '" + said + b"\\nsource: \\377\\376\\n'\n")
     program.chmod(0o755)
     code, out = run_version(capsys, "--engine-binary", str(program))
     assert code == 0
-    assert out.splitlines()[-1] == "  source: \ufffd\ufffd"
+    assert out.splitlines()[-2] == "  source: \ufffd\ufffd"
 
 
 @pytest.mark.parametrize(

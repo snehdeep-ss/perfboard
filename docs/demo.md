@@ -22,7 +22,7 @@ prints what it wrote and what to say to Claude next, which is the first line of 
 The board is `multichannel_mixer.kicad_pcb` (board file version 20241229), with its project, its `fp-lib-table`
 and its `multichannel_mixer.pretty` library, copied byte for byte from KiCad's source at commit
 `137344c04fa529111bb9b098fd561774e28d5a1e` (the KiCad perfboard is built on). KiCad's schematics for the demo are
-not copied: perfboard does not read them. The same demo from another KiCad version may give other numbers. KiCad's
+not copied: this demo is about the board. The same demo from another KiCad version may give other numbers. KiCad's
 demo files are under the CC BY-SA 4.0 licence.
 
 ## 2. Check, and connect

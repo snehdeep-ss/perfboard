@@ -71,10 +71,11 @@ def test_the_adapters_version_prints_the_engines_lines(capsys: pytest.CaptureFix
     assert lines[0] == f"perfboard-mcp {__version__} (the MCP adapter)"
     assert lines[1] == "the engine it starts (the repo's build/Release/bin/perfboard-engine):"
     assert lines[2] == f"  perfboard-engine {__version__}"
-    assert [line.split(":")[0] for line in lines[3:]] == [
+    assert [line.split(":")[0] for line in lines[3:-1]] == [
         "  engine commit",
         "  built on",
         "  board files it reads",
         "  board files it writes",
         "  source",
     ]
+    assert lines[-1].startswith("the schematic part is ")  # here or not: the build decides (schematicpart.py)

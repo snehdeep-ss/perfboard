@@ -204,10 +204,12 @@ private:
         if (request.method == "erc") {
             return schematic::ToErcJsonLine(session.RunErc());
         }
-        if (request.method == "save_copy") {
+        if (const auto* save = std::get_if<schematic::SaveCopyParams>(&request.params)) {
             std::vector<std::string> notes;
-            const std::map<std::string, std::string> files = session.SaveCopyFiles(notes);
-            return schematic::ToSavedFilesJson(files, notes);
+            std::optional<schematic::SchDowngrade> downgrade;
+            const std::map<std::string, std::string> files =
+                session.SaveCopyFilesFor(*save, notes, downgrade);
+            return schematic::ToSavedFilesJson(files, notes, downgrade);
         }
         // journal (ReadPipeRequest knows no other method)
         return schematic::ToJournalResultJson(schematic::ToJournalText(session.GetJournalConst()),

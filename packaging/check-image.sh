@@ -6,7 +6,9 @@
 #   3. `engine hello` on the board, with the folder mounted read-only
 #   4. one MCP session the way Claude starts it (packaging/mcp_check.py): open, place, route, DRC, physics,
 #      picture, save_board, and a route that names Freerouting (it must fail with the plain "not in this build" answer
-#      and change nothing)
+#      and change nothing); its tools and instructions name no schematic (0.2.0: they come only with the switch);
+#      4b, with BASELINE_IMAGE: the tool list (names, descriptions, arguments) and the instructions are those of the
+#      baseline image (0.1.0's), byte for byte
 #   5. the version: the image's label, its VERSION file and the saved journal name the same engine commit
 #   6. the owner of the saved files is the owner of the folder: as the tool runs it by default, and as other user ids
 #   7. the mounted folder is otherwise unchanged (sha256 of every file), and no KiCad lock file is left; also
@@ -29,6 +31,12 @@
 #      The engine's own words (B823): `engine --version`, `IMAGE version` and the adapter's `IMAGE --version` each print
 #      the label's version, the engine's commit, KiCad's pin and the source address of the VERSION file; and the
 #      adapter's fix words in the image are "pull the image again".
+#  13. the schematic part (0.2.0), run before 12: both programs' libraries all found in the image (ldd), and one MCP
+#      session with the switch (`IMAGE mcp --schematic`): KiCad's demo project of the folder opened read only, its
+#      ERC and a picture; then a new schematic, two changes by meaning, its ERC, a layout, a sheet, a picture and
+#      save_schematic; the saved project (its .kicad_sch and .kicad_pro) is there and every saved path is the folder
+#      owner's (also for a folder of another user id), the folder is otherwise unchanged and no lock file is left;
+#      doctor, `version` and `--version` say the schematic part is here
 #  12. no name of the build machine (B495, L1-F4): packaging/scan-image.sh (fails closed): `grep -a` over every file's
 #      contents, every file name and link target, the labels and the history finds 0 hits for the build machine's
 #      home folder and its user name (the strings come from FORBID or the build's own record
@@ -41,6 +49,9 @@
 #   DEMO_DIR         the pinned demo that step 11's copy must equal (default: KiCad's multichannel demo)
 #   FORBID           step 12's strings to look for, one per line (default: the lines of the build's own record,
 #                    build/image/<the image's commit>/build-machine.txt, which make-image.sh writes)
+#   BASELINE_IMAGE   step 4b's image to compare the tool list with (the last release's, for example 0.1.0's)
+#   BASELINE_TOOLS   instead: that image's tool list as `mcp_check.py --steps tools` wrote it (a .jsonl file), for a
+#                    machine that no longer holds the image; with neither, step 4b is skipped and the report says so
 # Out: OUT_DIR/report.md and each step's raw output. Exit 1 if any check failed. OUT_DIR is emptied first, so it
 # must be under the repo's build/ or hold an earlier report.md.
 set -uo pipefail
@@ -194,6 +205,60 @@ PY
 
 # The tools' descriptions and every answer of the session (session.jsonl holds both): no internal name (B687).
 no_internal_name "MCP session" "$OUT/session.jsonl"
+# The schematic tools come only with the switch (0.2.0): without it no tool and no instruction names a schematic.
+# $1 a session's log: prints its tool count, the names of its schematic tools ("-": none), and whether its
+# instructions name schematics.
+schematic_tools_of() {
+  python3 - "$1" << 'PY'
+import json, sys
+first = json.loads(open(sys.argv[1]).readline())
+names = sorted(n for n in first["described"] if "schematic" in n or n in ("run_erc", "render_sheet"))
+said = "schematic" in first.get("instructions", "").lower()
+print(first["tools"], ",".join(names) or "-", "instructions-name-schematics" if said else "instructions-silent")
+PY
+}
+read -r default_tools default_schematic default_said <<< "$(schematic_tools_of "$OUT/session.jsonl")"
+note "- the default session (no switch): $default_tools tools; schematic tools: $default_schematic; $default_said"
+if [[ "$default_schematic" != "-" || "$default_said" != instructions-silent ]]; then
+  fail "the default session offers a schematic tool or names schematics in its instructions"
+fi
+
+# 4b. The same tools and instructions as the baseline image (0.1.0's), when one is named.
+# $1 the image, $2 the case's name: lists its tools into tools-$2.jsonl.
+tools_only() {
+  fresh_copy "$OUT/tools-$2"
+  "$PY" "$ROOT/packaging/mcp_check.py" --tool "$TOOL" --image "$1" --boards "$OUT/tools-$2" \
+    --board "$PROJECT/$BOARD" --steps tools --out "$OUT/tools-$2.jsonl"
+}
+baseline_listed() {
+  if [[ -n "${BASELINE_TOOLS:-}" ]]; then
+    cp "$BASELINE_TOOLS" "$OUT/tools-baseline.jsonl"
+  else
+    tools_only "$BASELINE_IMAGE" baseline
+  fi
+}
+baseline_name="${BASELINE_IMAGE:-${BASELINE_TOOLS:-}}"
+if [[ -z "$baseline_name" ]]; then
+  note "- 4b: skipped (no BASELINE_IMAGE or BASELINE_TOOLS)"
+elif baseline_listed && tools_only "$IMAGE" image; then
+  compared="$(python3 - "$OUT/tools-baseline.jsonl" "$OUT/tools-image.jsonl" << 'PY'
+import json, sys
+base, ours = (json.loads(open(path).readline()) for path in sys.argv[1:3])
+was, now = base["described"], ours["described"]
+gone, new = sorted(set(was) - set(now)), sorted(set(now) - set(was))
+changed = sorted(name for name in set(was) & set(now) if was[name] != now[name])
+same_words = base["instructions"] == ours["instructions"]
+same = not (gone or new or changed) and same_words
+print("same" if same else "different", f"{len(was)} tools in the baseline, {len(now)} here;",
+      f"gone: {gone or 'none'}; new: {new or 'none'}; changed: {changed or 'none'};",
+      "instructions", "the same" if same_words else "different")
+PY
+)"
+  note "- 4b, against $(basename "$baseline_name"): $compared"
+  [[ "$compared" == same* ]] || fail "4b: the default tool list or instructions differ from the baseline's"
+else
+  fail "4b: listing the tools of the baseline or of $IMAGE failed (tools-*.jsonl)"
+fi
 
 # 5. The version, three ways.
 journal="$(find "$boards/perfboard-out" -name '*.journal.jsonl' | head -1)"
@@ -227,6 +292,11 @@ adapter_said="$(image_run "$IMAGE" --version)" || fail "IMAGE --version: exit $?
 printf '%s\n' "$adapter_said" > "$OUT/adapter-version.txt"
 has_four_facts "IMAGE --version" "$adapter_said"
 grep -q '^perfboard-mcp ' <<< "$adapter_said" || fail "IMAGE --version does not print the adapter's own line"
+# 0.2.0: both say the schematic part is here.
+grep -qF "schematic part: here (perfboard-schematic)" <<< "$version_file" ||
+  fail "IMAGE version does not say the schematic part is here"
+grep -qF "the schematic part is here (perfboard-schematic)" <<< "$adapter_said" ||
+  fail "IMAGE --version does not say the schematic part is here"
 # An engine that is not there: the fix is in the image's words, not the repo's.
 broken="$(image_run -e PERFBOARD_ENGINE=/nonexistent/perfboard-engine "$IMAGE" --version)"
 broken_exit=$?
@@ -490,7 +560,7 @@ doctor_case() {
   no_internal_name "doctor, $name" "$out"
 }
 fresh_copy "$OUT/doctor-ok"
-doctor_case ok "$OUT/doctor-ok" "" 0 "RESULT: all 8 checks ok"
+doctor_case ok "$OUT/doctor-ok" "" 0 "RESULT: all 8 checks ok" "[info] the schematic part is here (perfboard-schematic)"
 doctor_case no-mount "" "" 1 "[FAIL] project folder: no project folder: /boards is not there." "Fix: mount your project folder"
 fresh_copy "$OUT/doctor-ro"
 doctor_case read-only "$OUT/doctor-ro" ":ro" 1 "[FAIL] perfboard-out/" "read-only"
@@ -620,6 +690,70 @@ image_demo_files_ok() {
   fi
 }
 image_demo_files_ok
+
+# 13. The schematic part (0.2.0). First both programs' libraries: every one found, KiCad's from the image's lib/.
+image_run --entrypoint /bin/bash "$IMAGE" -c 'for program in perfboard-engine perfboard-schematic; do
+    echo "== $program"; ldd "/opt/perfboard/bin/$program"; done' > "$OUT/ldd.txt" 2>&1
+# The libraries are found by $ORIGIN/../lib, which ldd prints as /opt/perfboard/bin/../lib/.
+worker_kicad="$(sed -n '/^== perfboard-schematic/,$p' "$OUT/ldd.txt" | grep -cE '=> /opt/perfboard/(bin/\.\./)?lib/')"
+note "- ldd in the image: $(grep -c '=>' "$OUT/ldd.txt") lines, $(grep -c 'not found' "$OUT/ldd.txt") not found; the worker's KiCad libraries from /opt/perfboard/lib: $worker_kicad (ldd.txt)"
+grep -q '^== perfboard-schematic' "$OUT/ldd.txt" || fail "schematic: ldd could not be asked about the worker (ldd.txt)"
+if grep -q 'not found' "$OUT/ldd.txt" || [[ $worker_kicad -eq 0 ]]; then
+  fail "schematic: a program misses a library in the image, or the worker uses no KiCad library of lib/ (ldd.txt)"
+fi
+# Then a session with the switch, as a user turns it on: `IMAGE mcp --schematic`. $1 the case's name (default, or
+# other-owner: the folder belongs to another user id, which the entry point must switch to).
+schematic_project="$PROJECT/${BOARD%.kicad_pcb}.kicad_pro"
+schematic_case() {
+  local name="$1" folder="$OUT/schematic-$1" log="$OUT/schematic-$1.jsonl"
+  fresh_copy "$folder"
+  if [[ $name == other-owner ]]; then
+    podman unshare chown -R "$OTHER_UID:$OTHER_UID" "$folder"
+  fi
+  fingerprint "$folder" > "$OUT/schematic-$name-before.sha"
+  if "$PY" "$ROOT/packaging/mcp_check.py" --tool "$TOOL" --image "$IMAGE" --boards "$folder" \
+    --board "$PROJECT/$BOARD" --steps schematic --project "$schematic_project" --out "$log" \
+    --image-arg=mcp --image-arg=--schematic; then
+    note "- schematic, $name: the MCP session passed"
+  else
+    fail "schematic, $name: the MCP session (see schematic-$name.jsonl)"
+  fi
+  python3 - "$log" << 'PY' | tee -a "$report"
+import json, sys
+for line in open(sys.argv[1]):
+    step = json.loads(line)
+    text = step.get("text", "").replace("\n", " ")
+    pictures = "".join(f" [{p['mime']} {p['bytes']} bytes]" for p in step.get("pictures", []))
+    tools = f" {step['tools']} tools" if "tools" in step else ""
+    error = " ERROR" if step.get("error") else ""
+    print(f"  - {step['step']}:{error}{tools} {step['seconds']} s{pictures} {text[:300]}")
+PY
+  local tools_here schematic_here
+  read -r tools_here schematic_here _ <<< "$(schematic_tools_of "$log")"
+  note "- schematic, $name: $tools_here tools with the switch ($default_tools without); schematic tools: $schematic_here"
+  # The 8 schematic tools and the schematic playbook (adapters/mcp/src/perfboard_mcp/server.py).
+  [[ $((tools_here - default_tools)) -eq 9 ]] || fail "schematic, $name: the switch did not add the 9 schematic tools"
+  local saved="$folder/perfboard-out/schematic-check" files owners ok
+  files="$(cd "$saved" 2> /dev/null && find . -type f | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')"
+  note "- schematic, $name: saved: ${files:-nothing}"
+  if [[ ! -f "$saved/check.kicad_sch" || ! -f "$saved/check.kicad_pro" ]]; then
+    fail "schematic, $name: perfboard-out/schematic-check/ lacks check.kicad_sch or check.kicad_pro"
+  fi
+  owners="$(saved_owners "$folder")"
+  ok=$?
+  note "- schematic, $name: saved files' owner: $owners"
+  [[ $ok -eq 0 ]] || fail "schematic, $name: saved files' owner"
+  fingerprint "$folder" > "$OUT/schematic-$name-after.sha"
+  if ! diff -q "$OUT/schematic-$name-before.sha" "$OUT/schematic-$name-after.sha" > /dev/null; then
+    fail "schematic, $name: the mounted folder changed outside perfboard-out/ (the project opened read only too)"
+  fi
+  [[ $(find "$folder" -name '*.lck' | wc -l) -eq 0 ]] || fail "schematic, $name: a lock file was left"
+  no_internal_name "schematic, $name" "$log"
+}
+schematic_case default
+if [[ "$TOOL" == podman ]]; then
+  schematic_case other-owner
+fi
 
 leftover="$("$TOOL" ps -a --filter "ancestor=$IMAGE" --format '{{.ID}}' | wc -l)"
 note "- containers of this image left after the runs: $leftover"

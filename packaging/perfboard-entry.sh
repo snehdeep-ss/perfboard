@@ -2,10 +2,11 @@
 # The image's entry point (L1-T5), installed as /opt/perfboard/bin/perfboard:
 #   perfboard [mcp [ADAPTER OPTIONS]]   the MCP adapter over stdio, on the project folder mounted at /boards
 #                                       (the default: what Claude Code and Claude Desktop start)
+#   perfboard mcp --schematic           the same, with the schematic tools too (off without it, as in 0.1.0)
 #   perfboard engine ARGS...            perfboard-engine itself, for example: engine hello /boards/x.kicad_pcb
 #   perfboard version                   the image's version, its commits and where its source is (VERSION, then the
-#                                       engine's own lines)
-#   perfboard --version                 the adapter's version, then the engine's own lines (B823)
+#                                       engine's own lines), and whether the schematic part is here
+#   perfboard --version                 the adapter's version, the engine's own lines (B823), the schematic part
 #   perfboard doctor                    checks that perfboard works here (L1-T6); needs no network; exit 0 if all is ok
 #   perfboard demo                      copies KiCad's multichannel demo board into perfboard-demo/ in /boards (B686)
 # It runs as the owner of /boards, so the files save_board writes there belong to the user (BACKLOG B485).
@@ -23,7 +24,23 @@ say() {
 }
 
 usage() {
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2
+}
+
+# Whether the schematic worker the engine starts (beside it in bin/) is here: started with no words, a working one
+# prints its usage and ends with exit 2, before KiCad starts (the adapter's schematicpart.py asks the same way).
+schematic_part() {
+  local worker=$OPT/bin/perfboard-schematic code=0 said=""
+  if [[ ! -x $worker ]]; then
+    echo "schematic part: not in this image"
+    return 0
+  fi
+  said="$(timeout 30 "$worker" 2>&1)" || code=$?
+  if [[ $code -eq 2 && $said == *usage:* ]]; then
+    echo "schematic part: here (perfboard-schematic); its tools are off unless the image starts as: mcp --schematic"
+  else
+    echo "schematic part: broken (perfboard-schematic did not start, exit $code); pull the image again"
+  fi
 }
 
 # Docker on Linux starts a container as root unless told otherwise, and files root makes in the user's folder
@@ -96,6 +113,7 @@ main() {
     version)
       cat "$OPT/VERSION"
       "$OPT/bin/perfboard-engine" --version
+      schematic_part
       ;;
     --version)
       # The adapter's own check, with the fixes in the image's words ("pull the image again").

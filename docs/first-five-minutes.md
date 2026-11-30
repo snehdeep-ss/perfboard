@@ -7,6 +7,8 @@ and the refusal) are the tool's own text, filled in for an example. Set-up first
 ## 1. `doctor`
 Run `doctor` from your project folder (the line is in [Install and connect](install.md), step 2). What it printed
 on our test machine:
+This is 0.1.0's output. Since 0.2.0 the version line says 0.2.0, and one more line at the end says whether the
+schematic part is in the image.
 ```
 perfboard doctor: does perfboard work here? It needs no network and sends nothing.
 It writes a copy of a small demo board in the temp folder, and tests perfboard-out/ in /boards with one small file; both are removed before it ends.

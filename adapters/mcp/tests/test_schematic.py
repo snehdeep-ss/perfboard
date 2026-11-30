@@ -57,6 +57,7 @@ class FakeEngine:
         self.apply_result = pb.ApplyResult(committed=True, new_revision=1)
         self.erc = pb.CheckReport()
         self.export = pb.ExportResponse()
+        self.export_asks: list[tuple[str, bool]] = []
         self.view: dict[str, Any] = SHEET_VIEW
         self.undo_result = pb.ApplyResult(committed=True, new_revision=7)
         self.layout_result = pb.ApplyResult(committed=True, new_revision=2)
@@ -110,8 +111,11 @@ class FakeEngine:
         self.sent.append(request)
         return self.undo_result
 
-    async def export_kicad(self, branch: pb.BranchRef, kicad_target: str = "") -> pb.ExportResponse:
+    async def export_kicad(
+        self, branch: pb.BranchRef, kicad_target: str = "", accept_loss: bool = False
+    ) -> pb.ExportResponse:
         self.sent.append(branch)
+        self.export_asks.append((kicad_target, accept_loss))
         return self.export
 
 
@@ -565,6 +569,122 @@ async def test_a_copy_of_an_opened_project_says_it_is_what_kicads_loading_made(
     assert "B516" not in answer
 
 
+def _written_for(target: str, version: int, files: dict[str, bytes]) -> pb.KicadDowngrade:
+    return pb.KicadDowngrade(
+        target=target, file_version=version, outcome=pb.KicadDowngrade.OUTCOME_WRITTEN, files=files
+    )
+
+
+async def test_a_new_schematic_is_saved_for_kicad_10_by_kicads_downgrade(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench, engine = await opened(tmp_path, monkeypatch)
+    older = {"beacon.kicad_sch": b"(kicad_sch\n\t(version 20260306)", "beacon.kicad_pro": b"{}"}
+    engine.export = pb.ExportResponse(
+        files={"beacon.kicad_sch": b"(kicad_sch\n\t(version 20261025)", "beacon.kicad_pro": b"{}"},
+        downgrade=_written_for("KiCad 10.0", 20260306, older),
+    )
+    answer = await bench.save_schematic("ten")
+    assert engine.export_asks == [("10.0", False)]
+    folder = tmp_path / "perfboard-out" / "ten"
+    assert (folder / "beacon.kicad_sch").read_bytes() == older["beacon.kicad_sch"]  # the copy for KiCad 10
+    assert "Saved for KiCad 10.0 by KiCad's own downgrade (file 20260306)" in answer
+    assert "a new schematic has no file of the user's to go by" in answer
+    assert "Nothing was approximated or left out." in answer
+    assert "Opens in: KiCad 10.0 or newer; KiCad 9.0 refuses them." in answer
+
+
+async def test_an_opened_kicad_9_project_goes_back_as_kicad_9_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "old").mkdir()
+    (tmp_path / "old" / "old.kicad_pro").write_text("{}")
+    (tmp_path / "old" / "old.kicad_sch").write_text("(kicad_sch\n\t(version 20250114)\n)")
+    bench, engine = await opened(tmp_path, monkeypatch, project="old")
+    engine.export = pb.ExportResponse(
+        files={"old.kicad_sch": b"(kicad_sch (version 20261025))"},
+        downgrade=_written_for("KiCad 9.0", 20250114, {"old.kicad_sch": b"(kicad_sch (version 20250114))"}),
+    )
+    answer = await bench.save_schematic("nine")
+    assert engine.export_asks == [("9.0", False)]
+    assert "the oldest KiCad release that reads the user's files (version 20250114)" in answer
+    assert "Opens in: KiCad 9.0 or newer." in answer
+
+
+async def test_a_kicad_8_project_is_saved_for_the_oldest_release_that_reads_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "old").mkdir()
+    (tmp_path / "old" / "old.kicad_pro").write_text("{}")
+    (tmp_path / "old" / "old.kicad_sch").write_text("(kicad_sch\n\t(version 20231120)\n)")  # KiCad 8's
+    bench, engine = await opened(tmp_path, monkeypatch, project="old")
+    engine.export = pb.ExportResponse(
+        files={"old.kicad_sch": b"(kicad_sch (version 20261025))"},
+        downgrade=_written_for("KiCad 9.0", 20250114, {"old.kicad_sch": b"(kicad_sch (version 20250114))"}),
+    )
+    answer = await bench.save_schematic("eight")
+    assert engine.export_asks == [("9.0", False)]
+    assert "the oldest KiCad release that reads the user's files (version 20231120)" in answer
+    assert "the release of the user's files" not in answer
+
+
+async def test_a_lossy_copy_stays_newest_until_the_user_accepts_the_loss(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench, engine = await opened(tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="accept_loss answers a save_schematic answer"):
+        await bench.save_schematic("x", accept_loss=True)
+    newest = {"beacon.kicad_sch": b"(kicad_sch (version 20261025))"}
+    lost = pb.DowngradeChange(kind=pb.DowngradeChange.KIND_LEAVE_OUT, feature="Net chains", count=1)
+    engine.export = pb.ExportResponse(
+        files=newest,
+        downgrade=pb.KicadDowngrade(
+            target="KiCad 10.0",
+            file_version=20260306,
+            outcome=pb.KicadDowngrade.OUTCOME_REFUSED_LOSS,
+            changes=[lost],
+            reason="Export would lose data",
+        ),
+    )
+    answer = await bench.save_schematic("first")
+    assert (tmp_path / "perfboard-out" / "first" / "beacon.kicad_sch").read_bytes() == newest[
+        "beacon.kicad_sch"
+    ]
+    assert "KiCad 10.0 can't hold this schematic as it is: Net chains (1, left out)" in answer
+    assert "call save_schematic again (a new folder) with accept_loss true" in answer
+    assert "Opens in: a KiCad nightly (10.99)" in answer
+    engine.export = pb.ExportResponse(
+        files=newest,
+        downgrade=pb.KicadDowngrade(
+            target="KiCad 10.0",
+            file_version=20260306,
+            outcome=pb.KicadDowngrade.OUTCOME_WRITTEN,
+            changes=[lost],
+            files={"beacon.kicad_sch": b"(kicad_sch (version 20260306))"},
+        ),
+    )
+    accepted = await bench.save_schematic("second", accept_loss=True)
+    assert engine.export_asks[-1] == ("10.0", True)
+    assert "With the losses the user accepted: Net chains (1, left out)." in accepted
+
+
+async def test_a_nightlys_project_stays_in_the_newest_format(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "new").mkdir()
+    (tmp_path / "new" / "new.kicad_sch").write_text("(kicad_sch (version 20261025))")
+    bench, engine = await opened(tmp_path, monkeypatch, project="new/new.kicad_sch")
+    engine.export = pb.ExportResponse(files={"new.kicad_sch": b"(kicad_sch (version 20261025))"})
+    answer = await bench.save_schematic("x")
+    assert engine.export_asks == [("", False)]
+    assert (
+        "Kept in the newest format only: the user's schematic files are newer than every KiCad release."
+        in answer
+    )
+    with pytest.raises(ValueError, match="newest format"):
+        await bench.save_schematic("y", accept_loss=True)
+
+
 async def test_a_bad_export_name_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     bench, engine = await opened(tmp_path, monkeypatch)
     engine.export = pb.ExportResponse(files={"../escape.kicad_sch": b"x"})
@@ -613,6 +733,28 @@ async def test_the_schematic_tools_come_only_when_asked_for() -> None:
     assert not (SCHEMATIC_TOOLS | {"schematic_playbook"}) & await _names(tool_set="plain", schematics=True)
     unsaved = await _names(tool_set="full", schematics=True, save=False)
     assert "save_schematic" not in unsaved and "apply_schematic" in unsaved
+
+
+# The image's tools as 0.1.0 shipped them (`mcp`: the full set, no Freerouting): 0.2.0 without `--schematic`
+# must offer exactly these, with the same instructions.
+IMAGE_TOOLS_0_1_0 = {
+    "list_parts", "show_net", "show_unrouted", "show_regions", "show_decoupling", "move_parts", "undo",
+    "check_drc", "metrics", "open_board", "place_parts", "refill_zones", "route_board", "picture",
+    "check_physics", "calc_crystal_caps", "calc_regulator_heat", "calc_track_width", "calc_average_current",
+    "calc_power_budget", "calc_battery_life", "save_board", "bug_report", "layout_playbook",
+}  # fmt: skip
+
+
+async def test_the_image_without_the_switch_offers_what_0_1_0_offered() -> None:
+    bench = Workbench(Path("."), Path("no-engine"), None)
+    default = build_server(bench, "full", freerouting=False)
+    assert {tool.name for tool in await default.list_tools()} == IMAGE_TOOLS_0_1_0
+    instructions = default.instructions or ""
+    assert "schematic" not in instructions.lower()
+    switched = build_server(bench, "full", freerouting=False, schematics=True)
+    names = {tool.name for tool in await switched.list_tools()}
+    assert names == IMAGE_TOOLS_0_1_0 | SCHEMATIC_TOOLS | {"schematic_playbook"}
+    assert (switched.instructions or "").startswith(instructions)
 
 
 def test_every_op_kind_of_the_proto_has_a_tool_op_or_is_refused_by_name() -> None:

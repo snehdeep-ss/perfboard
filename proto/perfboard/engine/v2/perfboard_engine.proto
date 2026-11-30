@@ -2229,8 +2229,9 @@ message ReviewBundle {                       // everything a reviewer (human or 
 // NOT_IMPLEMENTED (planned for M8c). An answer over the server's message limit: RESOURCE_EXHAUSTED.
 // M8b-T8: on a schematic session, "kicad" gives the schematic at the head as KiCad's save writes it: every sheet
 // (.kicad_sch) and the project file (.kicad_pro), by their names in the copy (a new schematic's root files named
-// after NewSchematic.name); no .kicad_prl. kicad_target and accept_loss are refused there (UNSUPPORTED_FIELD: the
-// schematic for an older KiCad is M8b-3, B511); the notes are in `warnings`.
+// after NewSchematic.name); no .kicad_prl; the notes are in `warnings`. M8b3-T6: kicad_target and accept_loss work
+// there too: `downgrade` holds the schematic for that KiCad (every sheet and the project file), made in the
+// schematic worker by KiCad's own `kicad-cli sch downgrade` steps (see KicadDowngrade).
 message ExportRequest {
   BranchRef branch = 1;
   repeated string formats = 2;               // "kicad", "gerber", "drill", "bom", "cpl", "ipc2581", "odb", "step", "pdf_schematic", "assembly_drawing"
@@ -2252,6 +2253,11 @@ message ExportResponse {
   KicadDowngrade downgrade = 3;              // L1-T3: set when ExportRequest.kicad_target asked for one
 }
 
+// M8b3-T6: on a schematic session, the schematic for an older KiCad in the steps of KiCad's `kicad-cli sch
+// downgrade --output` (a private copy of every sheet read from the newest-format files; the same refusals and
+// read-back), with the project file through KiCad's project downgrade first, as KiCad's own project export does;
+// `file_version` is then the schematic file version the release reads (KiCad 10.0: 20260306, 9.0: 20250114),
+// `files` every sheet (by its path in the copy) and the project file, and `notes` empty.
 // L1-T3: the board for an older KiCad, as KiCad's own downgrade makes it, in the steps of its `kicad-cli pcb
 // downgrade`: a private copy of the board read from the newest-format file (the session's board is never
 // touched), sorted feature by feature into keep, approximate, leave out or block; refused if blocked, or if
@@ -2274,7 +2280,8 @@ message KicadDowngrade {
                                      // names it
   }
   string target = 1;                 // KiCad's name for it: "KiCad 9.0"
-  int32 file_version = 2;            // the board file version the target reads: 20241229
+  int32 file_version = 2;            // the board file version the target reads: 20241229 (a schematic's: its
+                                     // schematic file version, 20250114)
   Outcome outcome = 3;
   // Written only: <name>.kicad_pcb, and <name>.kicad_pro and <name>.kicad_dru if the export had them, under the
   // same names as ExportResponse.files.

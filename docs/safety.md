@@ -19,8 +19,13 @@ you open a private design.
 ## What is written, and where
 - **Your board file is never changed.** perfboard reads your project and never saves over it. KiCad writes a lock
   file beside the project while it loads; perfboard removes it at once.
+- **Your schematic files are never changed either** (the schematic tools, experimental and off unless you switch
+  them on: [Schematics](schematic.md)). A schematic project you open is read only, and its lock file is removed
+  at once, as for a board. A new schematic is kept in a temporary folder inside the container, which goes when the
+  session ends: save it to keep it.
 - **New files go only into `perfboard-out/`** in the folder you mount. `save_board` writes a new folder there for
-  each save, and never writes over a file. `bug_report` writes one zip there.
+  each save, and never writes over a file. `save_schematic` writes a new folder there with the name you give; a
+  name that is taken is refused, and a save that fails removes what it wrote. `bug_report` writes one zip there.
 - `doctor` writes one small test file into `perfboard-out/` and removes it again, with anything else it made.
 - perfboard's own settings stay inside the container, in its temporary folder, and go when the session ends
   (`--rm`).
@@ -35,7 +40,8 @@ KiCad first.
 ## Bug reports stay on your disk
 Say "make a bug report" to Claude. The tool `bug_report` packs the session into one zip in
 `perfboard-out/report-<n>.zip`: a README, the versions, the session's journal (the list of changes made, and the
-reason Claude gave for each) and, unless you say no, your board, its project and its rules file.
+reason Claude gave for each) and, unless you say no, your board, its project and its rules file. It works on a
+board session only, and holds no schematic.
 
 **It sends nothing.** You decide whether to share it. Claude is told, in the tool's own words, never to upload,
 attach or send the file itself. If you share it, attach it to an issue at
@@ -70,4 +76,5 @@ perfboard is free, with no accounts. It is for KiCad users with 2- and 4-layer b
 - It works on the boards we measured, and not on every board: [the limits page](limits.md) shows what it gave.
 - Answers, tool names and file layouts may change from one version to the next.
 - Placing parts is experimental (see [the limits page](limits.md)).
+- The schematic tools are experimental, and off unless you switch them on ([Schematics](schematic.md)).
 - When something goes wrong, we want to know: <https://github.com/snehdeep-ss/perfboard/issues>.

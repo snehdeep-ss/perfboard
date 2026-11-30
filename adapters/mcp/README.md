@@ -40,7 +40,9 @@ makes them in a scratch folder of its own, nothing is saved in your folder); the
 seconds and says "at least N"; sub-folders it can't read are a note, not a failure); `perfboard-out/` in it can be
 written; the engine stops again. Each line says `[ok]`, or what is wrong and `Fix:` what to do; a check that cannot
 run because an earlier one failed says `[skip]` and why. The exit code is 0 only when every check is ok, so a
-script can use it.
+script can use it. After the checks one `[info]` line says whether the schematic part is here (0.2.0,
+`schematicpart.py`: the worker `perfboard-schematic` beside the engine, started with no words, must answer with its
+usage); not there is fine, but a worker that is there and does not start fails the versions check.
 
 What it writes, and takes away again before it ends: a copy of the demo board in the temp folder (`/tmp`), and, to
 test your folder, `perfboard-out/` (only if it is not there yet) with one new folder and one small file in it, the
@@ -57,13 +59,14 @@ home folder, host or user of this machine: they are replaced by `~`, `<home>`, `
 ```bash
 adapters/mcp/run.sh --version [--engine-binary FILE]
 ```
-Prints the adapter's version (`perfboard-mcp 0.1.0 (the MCP adapter)`, from `perfboard_mcp.__version__`, the same as
+Prints the adapter's version (`perfboard-mcp 0.2.0 (the MCP adapter)`, from `perfboard_mcp.__version__`, the same as
 `pyproject.toml` and the engine's `PERFBOARD_VERSION`: `tests/test_version.py`), then asks the engine it would start
 (`perfboard-engine --version`: no KiCad starts, no board opens) and prints its lines as they come: its version and
 commit, its KiCad by name and commit, the board file versions it reads and writes, and the source address. With no
 engine, or one that does not answer, a plain line says so, with the fix, and the exit code is 1; a note says when
 the engine's version is not the adapter's. The engine is named as typed (`--engine-binary`, or the path
-`PERFBOARD_ENGINE` gives), or in plain words for the repo's build: no longer path of this machine.
+`PERFBOARD_ENGINE` gives), or in plain words for the repo's build: no longer path of this machine. The last line
+says whether the schematic part is here, and how to turn its tools on (`schematicpart.py`).
 
 ## Get the demo board: `demo` (B686)
 The 10-minute demo (the public page `demo.md`) needs KiCad's multichannel board. One command copies it into a new
@@ -158,9 +161,9 @@ Options after `run.sh`:
   The environment variable `PERFBOARD_ENGINE` names another one. Long runs (a count sheet, a route bar) use a
   kept copy under `build/Release/kept/<label>/` this way, so a build beside them can't swap the program under
   them. The variable reaches every tool of the adapter, and the tests too: unset it when the run is over.
-- `--schematic` (M8b, not in the launch; off by default, so the launch's tool sets stay as measured): adds the
-  eight schematic tools to a full set (`save_schematic` only without `--no-save`) and, in `full`, the schematic
-  playbook. See "Schematics" below.
+- `--schematic` (off by default, so the launch's tool sets stay as measured; in the image since 0.2.0 as
+  `IMAGE mcp --schematic`): adds the eight schematic tools to a full set (`save_schematic` only without
+  `--no-save`) and, in `full`, the schematic playbook. See "Schematics" below.
 - `--journal-out <file>`: write the open board's journal there at open and after every change (D1-T17, B165):
   `perfboard-engine replay <board> <file> --save-copy <new.kicad_pcb>` then rebuilds the board the session made.
 
@@ -219,11 +222,15 @@ with `discard` true (both tools take it beside the schematic tools); otherwise t
 - `render_sheet`: one whole sheet by KiCad's plotter, PNG (width as `picture`'s) or SVG (not every client
   shows an SVG).
 - `undo_schematic`: back to an earlier revision's design and drawing, as a new revision.
-- `save_schematic`: the sheets and project file, our KiCad's newest format, into
-  `perfboard-out/<folder>/` with a folder name the user gives; a name that is taken is refused, nothing is
-  ever written over, and a failed save removes what it wrote. The answer says that `.kicad_prl` (KiCad's view
-  settings) is not copied (B528), and, for an opened project, that the copy is what KiCad's loading made of the
-  user's files (an older sheet may differ in more than its version, B516).
+- `save_schematic`: the sheets and project file into `perfboard-out/<folder>/` with a folder name the user
+  gives; a name that is taken is refused, nothing is ever written over, and a failed save removes what it
+  wrote. Since M8b3-T6 the files are for the user's KiCad, made by KiCad's own downgrade in the engine as
+  `save_board`'s are: for an opened project, the oldest release that reads its root sheet; for a new
+  schematic, KiCad 10.0. Files newer than every release stay in the newest format, and so does a copy KiCad
+  would cut down, unless `accept_loss` (after the user agreed to the losses the answer named). The answer
+  says which KiCad the files were saved for and which KiCad opens them; that `.kicad_prl` (KiCad's view
+  settings) is not copied (B528); and, for an opened project, that the copy is what KiCad's loading made of
+  the user's files (an older sheet may differ in more than its version, B516).
 - `schematic_playbook` (full set; also an MCP prompt): `playbook/schematic.md`, the order of work and the rules
   (symbols from the datasheet, references, nets by name, power nets and flags, the proof, laying sheets out
   again, ERC, what part 1 can't do), each with why, its check and its source. `tests/test_schematic.py` checks that every code it
@@ -236,7 +243,7 @@ note has its results).
 
 ## How it works
 - `version.py`: the `--version` sub-command (L1-T10); `engine.chosen_engine_binary` is the engine it and `doctor`
-  name.
+  name. `schematicpart.py`: whether the schematic worker beside that engine is here and starts (both say it).
 - `demo.py`: the `demo` sub-command (B686): copies KiCad's multichannel demo into `perfboard-demo/`, never over
   anything. It reuses `doctor.py`'s check of the `third_party/` folder; `__main__.py` hands it its own words.
 - `reporting.py` and `privacy.py`: `bug_report`'s zip (L1-T7) and the one place that names what of this machine and

@@ -70,6 +70,24 @@ parts, placement) are on [the limits page](limits.md).
   board with stray vias, such a record can say the board "ended up different" when replayed by this version. A
   journal saved by this version replays. The saved board itself was complete either way.
 
+## Schematics (experimental)
+All of this part's limits: [Schematics (experimental)](schematic.md).
+- **A saved schematic shows many ERC warnings in KiCad.** The copy carries no symbol library yet, and KiCad warns
+  about each symbol whose library it can't find. Do: read the errors first; the warnings about libraries should go
+  away when you point the project at your own symbol libraries (not tested).
+- **The save answer says the copy "needs a KiCad nightly".** KiCad's downgrade named a loss, so perfboard kept the
+  newest format. Do: read the losses it names; if they are fine, say so, and Claude saves the copy for your KiCad. If
+  the answer says no copy is possible, saying yes will not help: that copy needs a KiCad nightly.
+- **Not tested: opening a saved schematic in KiCad's schematic editor.** Only the command-line tools of KiCad
+  10.0.8 and 9.0.9 read our copies. If the editor complains, please tell us.
+- **The work on a new schematic is gone when its session ends unsaved** (the schematic program stopped, or another
+  design was opened with its changes dropped). Do: say "save the schematic" when a step is done.
+- **A change is refused with `SHEET_FULL`.** A new part or a longer name found no free room, since old parts never
+  move. Do: follow the hint (a shorter name, another sheet, or leave the change out).
+- **ERC errors that come from perfboard, not from your design:** the `PWR_FLAG` it draws on `GND` counts as a
+  power output, and a rail fed through a jumper or a fuse keeps "power pin not driven". Do: read each such error
+  against the circuit.
+
 ## Looks and checks
 - **Text in a font the image does not have is drawn in DejaVu**, so pictures, and the DRC near that text (silk and
   text clearances, silk over copper), can differ from your KiCad. It has no Chinese, Japanese or Korean letters.

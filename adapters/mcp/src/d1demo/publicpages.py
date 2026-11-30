@@ -14,7 +14,7 @@ from perfboard_mcp.engine import repo_root
 README = "README.md"
 # The pages beside the README, by name, in the order of that script's PAGES list (a test keeps the two lists,
 # and the pages in docs/public/, the same where the script is).
-PAGES = ("install", "first-five-minutes", "limits", "safety", "demo", "known-problems")
+PAGES = ("install", "first-five-minutes", "limits", "safety", "demo", "known-problems", "schematic")
 
 
 def page(name: str, root: Path | None = None) -> Path:

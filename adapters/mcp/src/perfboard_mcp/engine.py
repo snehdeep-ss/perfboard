@@ -257,9 +257,10 @@ class Engine:
     ) -> pb.ExportResponse:
         """The board at the head as KiCad files (D1-T17d: the board, its project and rules file), in `files`
         by name; with `kicad_target` ("9.0", "10.0") also the same for that older KiCad, made by KiCad's own
-        downgrade, or why not, in `downgrade` (L1-T3). save_board's one call to `Export` (L1-T2), which never
-        asks the engine to accept a loss: a board KiCad would cut down is refused for that KiCad.
-        `accept_loss` (KiCad's --force) is for the round-trip check only (d1demo/roundtrip.py)."""
+        downgrade, or why not, in `downgrade` (L1-T3). On a schematic session the same for the schematic's
+        sheets and project file (M8b3-T6). `accept_loss` (KiCad's --force) writes the older files with KiCad's
+        losses: save_board and save_schematic pass it only after the user agreed to the losses a refusal
+        named (B489), and the round-trip check uses it (d1demo/roundtrip.py)."""
         request = pb.ExportRequest(
             branch=branch, formats=["kicad"], kicad_target=kicad_target, accept_loss=accept_loss
         )

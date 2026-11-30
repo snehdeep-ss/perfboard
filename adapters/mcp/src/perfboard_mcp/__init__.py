@@ -6,4 +6,4 @@ gRPC. License pending: it follows the proto's, which is not decided yet (BACKLOG
 
 # perfboard's version label (L1-T10): the same as pyproject.toml's and the engine's (the root CMakeLists.txt,
 # PERFBOARD_VERSION); tests/test_version.py fails if they differ.
-__version__ = "0.1.0"
+__version__ = "0.2.0"

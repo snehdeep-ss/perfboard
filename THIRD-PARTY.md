@@ -7,11 +7,12 @@ adapter's virtual environment. The source repository itself holds only perfboard
 KiCad as a pointer (a git submodule).
 
 ## KiCad
-- **What:** KiCad's source at the commit `third_party/kicad` pins, built into the engine (5 of KiCad's libraries),
-  with our patches (`patches/*.patch`). By the KiCad project, <https://www.kicad.org/>.
+- **What:** KiCad's source at the commit `third_party/kicad` pins, built into the engine and its schematic worker
+  (`perfboard-schematic`, which holds KiCad's schematic code; both use KiCad's shared libraries in
+  `/opt/perfboard/lib/`), with our patches (`patches/*.patch`). By the KiCad project, <https://www.kicad.org/>.
 - **Licence:** GPL-3.0-or-later as a combined work. KiCad's own `thirdparty/` folder holds libraries under other
-  free licences, and the engine has many of them built in: MIT, BSD-2-Clause (nanoflann, libpopcnt, gzip-hpp),
-  BSD-3-Clause (rapidcsv), Boost (BSL-1.0: Clipper2 and others), ISC, Apache-2.0, MPL-2.0 (Eigen),
+  free licences, and the two programs have many of them built in: MIT, BSD-2-Clause (nanoflann, libpopcnt,
+  gzip-hpp), BSD-3-Clause (rapidcsv), Boost (BSL-1.0: Clipper2 and others), ISC, Apache-2.0, MPL-2.0 (Eigen),
   LGPL-2.1-or-later (planegcs), GPL-2.0-or-later (dxflib, potrace), GPL-3.0-or-later (zint), zlib (nanosvg), CC0,
   and public domain (the lemon parser generator, whose template goes into KiCad's generated parsers). KiCad's
   `LICENSE.README` names each library's licence.

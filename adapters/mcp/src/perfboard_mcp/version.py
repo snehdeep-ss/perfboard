@@ -6,9 +6,10 @@
 The adapter's own line comes first. Then it asks the engine it would start (`perfboard-engine --version`,
 which starts no KiCad and opens no board) and prints the engine's lines as they come: the engine's version and
 commit, the KiCad it is built on, the board file versions it reads and writes, and where the source is
-published. If there is no engine, or it does not answer, a plain line says so, with what to do, and the exit
-code is 1. The output holds no clock, no host name and no path of this machine (BACKLOG B495): the engine is
-named as the user typed it, or in plain words.
+published. Last, whether the schematic part is here (the worker beside the engine, `schematicpart.py`).
+If there is no engine, or it does not answer, a plain line says so, with what to do, and the exit code is 1.
+The output holds no clock, no host name and no path of this machine (BACKLOG B495): the engine is named as the
+user typed it, or in plain words.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from perfboard_mcp import __version__
+from perfboard_mcp import __version__, schematicpart
 from perfboard_mcp.engine import chosen_engine_binary
 
 # `perfboard-engine --version` starts no KiCad: a second is plenty, a cold disk aside.
@@ -70,6 +71,7 @@ def engine_lines(binary: Path, binary_text: str, in_container: bool = False) -> 
     engine_version = said[0].removeprefix(_ENGINE_PROGRAM).strip()
     if engine_version != __version__:
         lines.append(f"note: the engine is version {engine_version}, the adapter {__version__}.")
+    lines.append(schematicpart.words(schematicpart.find(binary), in_container) + ".")
     return lines, True
 
 

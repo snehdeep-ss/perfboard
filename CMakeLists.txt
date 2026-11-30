@@ -13,7 +13,7 @@ set( PERFBOARD_ROOT ${CMAKE_CURRENT_SOURCE_DIR} )
 # perfboard's version label (L1-T10): the engine's `--version` and every SessionInfo say it. The MCP adapter's
 # adapters/mcp/pyproject.toml and src/perfboard_mcp/__init__.py say the same; its test_version.py fails if they
 # differ. CHANGELOG.md's newest entry names it too.
-set( PERFBOARD_VERSION "0.1.0" )
+set( PERFBOARD_VERSION "0.2.0" )
 # Where the source of this build is published (L1-T10), printed by `--version`. Not decided yet (the publishing
 # track, L1-T11 and L1-T14), so a plain sentence. A cache variable, so the release build can set it without a change
 # here: cmake -DPERFBOARD_SOURCE_ADDRESS=<address> <build folder>. No quote or backslash (it goes into a C++ text).

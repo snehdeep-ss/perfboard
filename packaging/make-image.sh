@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds perfboard's container image in one go from the checked-out commit (L1-T5): builds the engine in a build
-# container, then puts that build's engine and KiCad libraries, the MCP adapter with its locked packages and the
-# licence files into one image. Runs on a build machine with rootless Podman: it starts a full build of the engine.
+# Builds perfboard's container image in one go from the checked-out commit (L1-T5): builds the engine and the
+# schematic worker in a build container, then puts that build's two programs and KiCad libraries, the MCP adapter
+# with its locked packages and the licence files into one image. Runs on a build machine with rootless Podman: it starts a full build of the engine.
 # The engine is built with the checkout mounted at /srv/perfboard (L1-F4, B495), so no file of the image holds the
 # build machine's home folder or its user's name (packaging/README.md, "The build container").
 # Usage: packaging/make-image.sh [--tag NAME] [--version LABEL] [--source TEXT] [--no-cache]
@@ -14,8 +14,9 @@
 #   --no-cache build every step again, the build container and the engine too, with no compiler cache (two builds compared: packaging/README.md)
 # CONTAINER_TOOL picks podman (the default) or docker. Out: build/image/<short commit>/ with the build log, the
 # image's size, build-machine.txt (this machine's home folder and user name, which check-image.sh looks for in the
-# image), kicad-licences.txt (the licence files of KiCad and the libraries it bundles, as copied) and, with podman,
-# manifest.txt (every file in the image with its sha256, for comparing two builds).
+# image), kicad-licences.txt (the licence files of KiCad and the libraries it bundles, as copied),
+# <program>.system-libraries.txt (the system libraries each program links, as ldd found them in the build container)
+# and, with podman, manifest.txt (every file in the image with its sha256, for comparing two builds).
 # The network is used by two steps only: building the build container (its packages) and building the image (its
 # packages). The engine's own build runs with --network none.
 set -euo pipefail
@@ -129,6 +130,10 @@ echo "make-image: building the engine in the container, the checkout at /srv/per
   -e CCACHE_DIR=/srv/perfboard/build/image-ccache \
   -e HOME=/tmp -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
   "$builder" packaging/container-build.sh 2>&1 | tee "$out/engine-build.log"
+# The build container's record of each program's system libraries goes to the build's own folder, not the image.
+mv "$ctx"/perfboard-engine.system-libraries.txt "$ctx"/perfboard-schematic.system-libraries.txt "$out/"
+worker_only="$(LC_ALL=C comm -13 "$out/perfboard-engine.system-libraries.txt" "$out/perfboard-schematic.system-libraries.txt" | tr '\n' ' ')"
+echo "make-image: system libraries the worker links and the engine does not: ${worker_only:-none}"
 echo "make-image: building the adapter's code"
 scripts/mcp-setup.sh
 # The adapter in the repo's own layout under /opt/perfboard, so it finds the engine where it looks for it: its
@@ -169,9 +174,10 @@ git archive HEAD "${kicad_patches[@]}" | tar -x -C "$ctx/opt/perfboard/licenses"
 cat > "$ctx/opt/perfboard/licenses/SOURCE.md" << EOF
 # The source of this image
 
-perfboard's engine is free software under the GNU General Public License, version 3 or later (LICENSE), built on
-KiCad (licenses/kicad/, GPL-3.0-or-later as a combined work; the libraries KiCad bundles, each with its licence
-file: licenses/kicad/thirdparty/INDEX.md) with the patches in licenses/patches/. The API
+perfboard's engine and its schematic worker (bin/perfboard-schematic, which the engine starts) are free software
+under the GNU General Public License, version 3 or later (LICENSE), built on KiCad (licenses/kicad/,
+GPL-3.0-or-later as a combined work; the libraries KiCad bundles, each with its licence file:
+licenses/kicad/thirdparty/INDEX.md) with the patches in licenses/patches/. The API
 definition and the MCP adapter are under the Apache License 2.0 (proto/LICENSE, adapters/mcp/LICENSE). Which part
 has which licence, and the credits: NOTICE. What the image carries that others made: THIRD-PARTY.md.
 
@@ -193,7 +199,7 @@ source: $source_text
 EOF
 # Same modes on every build, whatever the umask was.
 chmod -R u=rwX,go=rX "$ctx"
-chmod 755 "$ctx/programs/bin/perfboard-engine" "$ctx/opt/perfboard/bin/perfboard"
+chmod 755 "$ctx/programs/bin/perfboard-engine" "$ctx/programs/bin/perfboard-schematic" "$ctx/opt/perfboard/bin/perfboard"
 
 echo "make-image: building $tag with $TOOL"
 stamp=()

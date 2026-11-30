@@ -22,6 +22,12 @@ give. They are worked out from the board's shapes, not measured, and each answer
 connections still open, and the first 20 of them by name; Claude can ask for the rest. Then KiCad's full DRC says
 what is wrong.
 
+**New in 0.2.0, and experimental: schematics.** With one switch added to the line that starts perfboard, Claude
+can also start a new KiCad schematic or open yours (read only), change a new one by meaning, check every change
+against KiCad's own netlist, run KiCad's electrical rule check (ERC), lay the sheets out so they read, and save a
+copy. It does not make a board from a schematic. The copy is saved for KiCad 10 (or 9) by KiCad's own
+downgrade. All of it, with the measured results and the limits: [Schematics (experimental)](docs/schematic.md).
+
 ## The limits, in five lines
 - For 2- and 4-layer boards. A board with more layers opens with a warning.
 - Pairs (USB, Ethernet, CAN) are routed as plain tracks: not side by side, and with no length matching.
@@ -65,6 +71,7 @@ Claude Desktop, Windows and the other settings: [Install and connect](docs/insta
 - [Safety and trust](docs/safety.md): what perfboard writes, what perfboard sends (nothing), what Claude reads,
   the licence, and what "beta" means.
 - [A 10-minute demo](docs/demo.md) on KiCad's own multichannel board, with the numbers to expect.
+- [Schematics (experimental)](docs/schematic.md): how to switch them on, what they do and what they do not.
 - [Known problems](docs/known-problems.md), each with what to do.
 
 Report a problem: <https://github.com/snehdeep-ss/perfboard/issues>. Say "make a bug report" to Claude first: it

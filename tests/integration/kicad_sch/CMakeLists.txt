@@ -3,8 +3,8 @@
 # and proved on new projects, the proof's planted mistakes (exit check 6) and the beacon-like design
 # (tests/schematics/beacon-like/); (M8b-T7) the session's journal, undo by replay and replay in a second process
 # (exit checks 4 and 5); (M8b2-T6b) the readable drawing put into KiCad, its guards and the compare with the
-# layout (TidyDrawingTest, TidyGuardsTest). Some run the worker program, perfboard-schematic, as a second
-# process. The long ones
+# layout (TidyDrawingTest, TidyGuardsTest); (M8b3-T6) a saved copy for an older KiCad (SchematicDowngradeTest).
+# Some run the worker program, perfboard-schematic, as a second process. The long ones
 # (`UndoReplayTest.Long*`: exit check 5 at its full size, and exit check 7's undo time; `TidyDrawingTest.Long*`:
 # every reference design, M8b2-T6b; `RelayoutCureTest.Long*`: M8b2-T8's measuring mode at full size) are labelled
 # `long`. (M8b2-T8) the re-layout op in the session (SessionRelayoutTest) and its measuring mode (RelayoutCureTest).
@@ -20,6 +20,7 @@ perfboard_add_kicad_sch_program( ${program}
     BeaconLikeTest.cpp
     DemoProject.cpp
     DrawingSupport.cpp
+    SchematicDowngradeTest.cpp
     SchematicErcTest.cpp
     SchematicLoaderTest.cpp
     SchematicNetlistTest.cpp

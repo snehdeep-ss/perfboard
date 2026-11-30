@@ -59,10 +59,50 @@ TEST(PipeProtocolTest, ReadsEveryMethodWithItsParams)
     const PipeRequest render = Read(R"({"id":6,"method":"render","params":{"format":"svg","width_px":800}})");
     EXPECT_TRUE(std::get<RenderParams>(render.params).isSvg);
     EXPECT_EQ(std::get<RenderParams>(render.params).widthPx, 800);
-    for (const char* method : {"erc", "save_copy", "journal", "quit"}) {
+    for (const char* method : {"erc", "journal", "quit"}) {
         const PipeRequest none = Read(std::string(R"({"id":9,"method":")") + method + R"("})");
         EXPECT_TRUE(std::holds_alternative<NoParams>(none.params)) << method;
     }
+}
+
+// M8b3-T6: save_copy takes no params (the newest format only), or a release and the accepted loss.
+TEST(PipeProtocolTest, ReadsSaveCopysTargetAndLoss)
+{
+    const auto newest = std::get<SaveCopyParams>(Read(R"({"id":1,"method":"save_copy"})").params);
+    EXPECT_TRUE(newest.kicadTarget.empty());
+    EXPECT_FALSE(newest.shouldAcceptLoss);
+    const auto older = std::get<SaveCopyParams>(
+        Read(R"({"id":1,"method":"save_copy","params":{"kicad_target":"10.0","accept_loss":true}})").params);
+    EXPECT_EQ(older.kicadTarget, "10.0");
+    EXPECT_TRUE(older.shouldAcceptLoss);
+    EXPECT_EQ(Refused(R"({"id":1,"method":"save_copy","params":{"accept_loss":true}})").error.message,
+              R"(save_copy's "accept_loss" needs a "kicad_target")");
+    EXPECT_EQ(Refused(R"({"id":1,"method":"save_copy","params":{"accept_loss":1,"kicad_target":"9.0"}})")
+                  .error.code,
+              pipe_error_code::k_badRequest);
+    EXPECT_EQ(Refused(R"({"id":1,"method":"save_copy","params":{"target":"9.0"}})").error.code,
+              pipe_error_code::k_badRequest);
+}
+
+TEST(PipeProtocolTest, SavedFilesCarryTheCopyForAnOlderKicad)
+{
+    SchDowngrade downgrade;
+    downgrade.target = "KiCad 10.0";
+    downgrade.fileVersion = 20260306;
+    downgrade.outcome = SchDowngradeOutcome::k_RefusedLoss;
+    downgrade.changes.push_back({SchDowngradeKind::k_LeaveOut, "Net chains", "removed", 2});
+    downgrade.reason = "r";
+    EXPECT_EQ(ToSavedFilesJson({{"a.kicad_sch", "ab"}}, {}, downgrade),
+              R"({"files":{"a.kicad_sch":"YWI="},"notes":[],"downgrade":{"target":"KiCad 10.0",)"
+              R"("file_version":20260306,"outcome":"refused_loss","files":{},"changes":[{"kind":"leave_out",)"
+              R"("feature":"Net chains","detail":"removed","count":2}],"reason":"r"}})");
+    downgrade.outcome = SchDowngradeOutcome::k_Written;
+    downgrade.files = {{"sub/b.kicad_sch", "ab"}};
+    downgrade.changes.clear();
+    downgrade.reason.clear();
+    EXPECT_NE(ToSavedFilesJson({}, {}, downgrade)
+                  .find(R"("outcome":"written","files":{"sub/b.kicad_sch":"YWI="},"changes":[])"),
+              std::string::npos);
 }
 
 TEST(PipeProtocolTest, RefusesWhatIsNoRequestKeepingTheIdWhenItHasOne)

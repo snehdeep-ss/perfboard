@@ -11,9 +11,11 @@ each session, and talks to it over a plain pipe: no ports, no network.
   or Docker Desktop. macOS may work; it is not tested.
 - Claude Code (Anthropic's command-line Claude) or the Claude Desktop app. Claude in a web browser can't reach a
   tool on your computer.
-- Your KiCad project folder: the folder that holds your `.kicad_pcb` and `.kicad_pro` files.
+- Your KiCad project folder: the folder that holds your `.kicad_pcb` and `.kicad_pro` files (and your
+  `.kicad_sch` files, for the schematic tools).
 
-The image is about 185 MB to download and about 500 MB on disk.
+The image is about 290 MB to download and about 790 MB on disk. (0.1.0 was about 185 MB and 500 MB: the schematic
+part brings KiCad's schematic code and the system libraries it needs, switched on or not.)
 
 ## 1. Get the image
 Pull it first, before you connect Claude. Otherwise the first session downloads it while Claude waits, and Claude
@@ -125,6 +127,10 @@ there.
 On Fedora or RHEL (SELinux), add `--security-opt label=disable`, so the container may read the folder. Don't use
 `:Z` on the mount: it relabels the folder and everything in it on your computer for good.
 
+### The schematic tools (experimental)
+They are off unless you add one switch to the line that starts perfboard. The line, and what was tested and what
+was not: [Schematics (experimental)](schematic.md).
+
 ## Which version you have
 ```bash
 docker run --rm ghcr.io/snehdeep-ss/perfboard version
@@ -157,6 +163,8 @@ Then connect Claude Code to the adapter in your source folder, with your project
 claude mcp add perfboard -- /home/<you>/perfboard/adapters/mcp/run.sh --board-root <folder>
 ```
 `--board-root` is the only folder Claude may open boards from, and where `save_board` writes `perfboard-out/`.
+Add `--schematic` to that line for the schematic tools (opened projects come from that folder too, and
+`save_schematic` writes into the same `perfboard-out/`).
 Check it with `adapters/mcp/run.sh doctor --board-root /path/to/your/project`. The source build does not run in a
 container, so nothing there switches its network off. All the options, and the Claude Desktop lines for a source
 build: `adapters/mcp/README.md`. Every build step and test: `docs/build.md`.

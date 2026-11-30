@@ -7,6 +7,8 @@
 #include "WorkerOutput.hpp"
 #include "perfboard/core/EngineException.hpp"
 #include "perfboard/core/ErrorCode.hpp"
+#include "perfboard/kicad_sch/ProjectFolder.hpp"
+#include "perfboard/kicad_sch/SchematicDowngrade.hpp"
 #include "perfboard/kicad_sch/SchematicErc.hpp"
 #include "perfboard/kicad_sch/SchematicLoader.hpp"
 #include "perfboard/kicad_sch/SchematicNetlist.hpp"
@@ -15,6 +17,7 @@
 #include "perfboard/schematic/ErcJson.hpp"
 #include "perfboard/schematic/KicadNetlist.hpp"
 #include "perfboard/schematic/Netlist.hpp"
+#include "perfboard/schematic/PipeProtocol.hpp"
 #include "perfboard/schematic/ReadabilityReport.hpp"
 
 #include <cstdio>
@@ -23,6 +26,8 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace perfboard::schematic_worker {
 
@@ -98,12 +103,14 @@ void RunReadability(const CommandLine& line)
     Print(stdout, kicad_sch::MeasureReadability(loader, options));
 }
 
-void RunSaveCopy(const CommandLine& line)
+namespace {
+
+// The worker's lines for a saved copy: "saved:", each "file:", and the notes.
+void PrintSaved(const std::filesystem::path& folder, const std::vector<std::string>& files,
+                const kicad_sch::SavedCopy& saved)
 {
-    kicad_sch::SchematicLoader loader(line.rootSheet);
-    const kicad_sch::SavedCopy saved = kicad_sch::SaveSchematicCopy(loader, line.newFolder);
-    Print(stdout, "saved: " + saved.folder.string() + "\n");
-    for (const std::string& file : saved.files) {
+    Print(stdout, "saved: " + folder.string() + "\n");
+    for (const std::string& file : files) {
         Print(stdout, "file: " + file + "\n");
     }
     Print(stdout,
@@ -115,6 +122,65 @@ void RunSaveCopy(const CommandLine& line)
                           "its version (B516)\n",
                           older.file, older.fileVersion, saved.ourFileVersion));
     }
+}
+
+std::string_view KindWord(const schematic::SchDowngradeKind kind)
+{
+    switch (kind) {
+    case schematic::SchDowngradeKind::k_Approximate:
+        return "approximate";
+    case schematic::SchDowngradeKind::k_LeaveOut:
+        return "leave out";
+    case schematic::SchDowngradeKind::k_Block:
+        return "block";
+    }
+    return "block"; // not reached: every kind is handled above
+}
+
+// M8b3-T6: the copy for an older KiCad. The newest copy is saved into a temporary folder, KiCad's downgrade
+// makes the release's files from it, and those are written into the new folder; a refusal writes nothing.
+void SaveCopyForTarget(const CommandLine& line, kicad_sch::SchematicLoader& loader)
+{
+    if (std::filesystem::exists(line.newFolder)) {
+        throw EngineException(ErrorCode::k_Conflict,
+                              "the folder exists already (never written into): " + line.newFolder.string());
+    }
+    const kicad_sch::TemporaryFolder scratch;
+    const std::filesystem::path newest = scratch.GetPathConst() / "newest";
+    const kicad_sch::SavedCopy saved = kicad_sch::SaveSchematicCopy(loader, newest);
+    const schematic::SchDowngrade downgrade = kicad_sch::DowngradeSchematicCopy(
+        newest, saved.rootSheet.filename().string(), scratch.GetPathConst() / "older",
+        {line.kicadTarget, line.shouldAcceptLoss});
+    Print(stdout, std::format("target: {} (schematic file {})\n", downgrade.target, downgrade.fileVersion));
+    for (const schematic::SchDowngradeChange& change : downgrade.changes) {
+        Print(stdout, std::format("change: {} ({}, {}){}\n", change.feature, change.count,
+                                  KindWord(change.kind), change.detail.empty() ? "" : ": " + change.detail));
+    }
+    if (downgrade.outcome != schematic::SchDowngradeOutcome::k_Written) {
+        throw EngineException(ErrorCode::k_Conflict,
+                              "nothing written for " + downgrade.target + ": " + downgrade.reason);
+    }
+    std::vector<std::string> files;
+    for (const auto& [file, bytes] : downgrade.files) {
+        const std::filesystem::path target = line.newFolder / file;
+        std::filesystem::create_directories(target.parent_path());
+        WriteNewFile(target, bytes);
+        files.push_back(file);
+    }
+    PrintSaved(std::filesystem::absolute(line.newFolder), files, saved);
+}
+
+} // namespace
+
+void RunSaveCopy(const CommandLine& line)
+{
+    kicad_sch::SchematicLoader loader(line.rootSheet);
+    if (!line.kicadTarget.empty()) {
+        SaveCopyForTarget(line, loader);
+        return;
+    }
+    const kicad_sch::SavedCopy saved = kicad_sch::SaveSchematicCopy(loader, line.newFolder);
+    PrintSaved(saved.folder, saved.files, saved);
 }
 
 } // namespace perfboard::schematic_worker

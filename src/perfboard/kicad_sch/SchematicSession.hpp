@@ -152,6 +152,12 @@ public:
     // file's bytes by its name in the copy ("perfboard.kicad_sch", "power.kicad_sch", ...). `notes` gets
     // what the copy leaves out (as `save-copy` prints it).
     [[nodiscard]] std::map<std::string, std::string> SaveCopyFiles(std::vector<std::string>& notes);
+    // M8b3-T6: as SaveCopyFiles, and with `ask.kicadTarget` also the same copy for that older KiCad, made
+    // from the saved files by KiCad's own downgrade (SchematicDowngrade.hpp) in the scratch folder, read into
+    // memory and removed. `downgrade` gets its answer (a refusal too); it stays empty without a target.
+    [[nodiscard]] std::map<std::string, std::string>
+    SaveCopyFilesFor(const schematic::SaveCopyParams& ask, std::vector<std::string>& notes,
+                     std::optional<schematic::SchDowngrade>& downgrade);
     // The root sheet the session started from: the opened one, or the new project's in the scratch folder.
     [[nodiscard]] std::filesystem::path GetRootSheet() const;
 

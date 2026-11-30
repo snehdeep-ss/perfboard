@@ -4,6 +4,7 @@
 // BACKLOG B884, M8b2-T7): what a caller reads of the session, apart from its journal and its replays.
 
 #include "perfboard/core/EngineException.hpp"
+#include "perfboard/kicad_sch/SchematicDowngrade.hpp"
 #include "perfboard/kicad_sch/SchematicErc.hpp"
 #include "perfboard/kicad_sch/SchematicSaver.hpp"
 #include "perfboard/kicad_sch/SchematicSession.hpp"
@@ -15,6 +16,7 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <system_error>
@@ -55,9 +57,23 @@ schematic::RenderedSheet SchematicSession::PlotSheet(const std::string& sheet, c
 
 std::map<std::string, std::string> SchematicSession::SaveCopyFiles(std::vector<std::string>& notes)
 {
+    std::optional<schematic::SchDowngrade> none;
+    return SaveCopyFilesFor({}, notes, none);
+}
+
+std::map<std::string, std::string>
+SchematicSession::SaveCopyFilesFor(const schematic::SaveCopyParams& ask, std::vector<std::string>& notes,
+                                   std::optional<schematic::SchDowngrade>& downgrade)
+{
     CheckUsable();
     const std::filesystem::path folder = NextScratchPath("copy");
+    const std::filesystem::path older = NextScratchPath("older");
     std::map<std::string, std::string> files;
+    const auto removeBoth = [&] {
+        std::error_code ignored;
+        std::filesystem::remove_all(folder, ignored);
+        std::filesystem::remove_all(older, ignored);
+    };
     try {
         const SavedCopy saved = SaveSchematicCopy(*m_loader, folder);
         for (const std::string& file : saved.files) {
@@ -72,20 +88,21 @@ std::map<std::string, std::string> SchematicSession::SaveCopyFiles(std::vector<s
         }
         notes.emplace_back(
             "the project's local settings (.kicad_prl: the editors' view state) are not copied");
-        for (const OlderSheet& older : saved.olderSheets) {
+        for (const OlderSheet& sheet : saved.olderSheets) {
             notes.push_back(
                 std::format("{} was written by KiCad file version {} (ours: {}); KiCad's load can "
                             "change an older file, so this first copy may differ from it in more "
                             "than its version (B516)",
-                            older.file, older.fileVersion, saved.ourFileVersion));
+                            sheet.file, sheet.fileVersion, saved.ourFileVersion));
+        }
+        if (!ask.kicadTarget.empty()) {
+            downgrade = DowngradeSchematicCopy(folder, saved.rootSheet.filename().string(), older, ask);
         }
     } catch (...) {
-        std::error_code ignored;
-        std::filesystem::remove_all(folder, ignored);
+        removeBoth();
         throw; // the caller answers it
     }
-    std::error_code ignored;
-    std::filesystem::remove_all(folder, ignored);
+    removeBoth();
     return files;
 }
 
