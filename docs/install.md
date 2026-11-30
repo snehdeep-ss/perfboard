@@ -55,15 +55,18 @@ MCP_TOOL_TIMEOUT=1800000 claude
 ```
 If the first start is still too slow, Claude Code also takes a longer start time-out: `MCP_TIMEOUT=60000 claude`.
 
-Tested so far: the Podman line on Linux (Ubuntu 24.04, rootless Podman 4.9.3). The Docker line is written from
-Docker's documentation and is not run yet.
+Tested: the Podman line on Linux (Ubuntu 24.04, rootless Podman 4.9.3). With Docker (Docker Engine 29.3.0 inside
+WSL2, Ubuntu 24.04), we ran the pull, `doctor`, and the same `docker run -i` line started by Claude Desktop. We
+have not run the `claude mcp add` line with Docker yet.
 
 ### Windows: where the project lives
-These steps are not tested on Windows yet.
+Tested on Windows: a project in WSL's own file system, worked on from Claude Desktop, and its saved board opened
+in KiCad 10 on Windows through the `\\wsl.localhost` path. The copy from `C:` is not tested yet.
 
 With Claude Code in WSL2, keep the project in WSL's own file system (`/home/...`), not on `C:` (which WSL shows
 under `/mnt/c`): the engine reads the board many times, and `/mnt/c` is slow. Windows shows WSL's files in File
-Explorer under `\\wsl$\<distro>\home\...` (for example `\\wsl$\Ubuntu\home\you\my-board`). So:
+Explorer under `\\wsl$\<distro>\home\...` (for example `\\wsl$\Ubuntu\home\you\my-board`; Windows 11 also takes
+`\\wsl.localhost` in place of `\\wsl$`). So:
 - copy your project folder from `C:` into your WSL home folder with File Explorer, through `\\wsl$`;
 - run the lines above from that folder in WSL;
 - open the result, `perfboard-out\...` inside that folder, with your Windows KiCad through the same `\\wsl$` path.
@@ -104,8 +107,11 @@ No Docker Desktop needed:
 Use `docker` in place of `podman` if that is what WSL has. Add `"-d", "<distro>"` before `"-e"` if it is not your
 default WSL distro.
 
-Claude Desktop is not tested yet, on any system, and its own time-out for a long tool is not known: a long route
-may be cut off.
+Tested: Claude Desktop on Windows with Docker inside WSL2 (the block above, with `docker` and `-d <distro>`). On
+the demo board it opened, routed (200 connections), checked, made a picture and saved, and the route met no
+time-out. Not tested: Claude Desktop with Podman inside WSL2, with Docker Desktop (the first block), and on
+macOS. Claude Desktop's own time-out for a long tool is still not known: a route that takes minutes may be cut
+off.
 
 ### macOS
 The Docker line above, with a `/Users/...` folder. It may work; it is not tested. Apple Silicon Macs run this

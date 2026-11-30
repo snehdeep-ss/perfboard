@@ -126,7 +126,8 @@ when you ask; the main use is to route and check the board you placed.
 - Heat and EMC. Power loops and return paths only as the first estimates under "Checks KiCad doesn't do" above.
 - Parts from KiCad's own footprint libraries, by the library checks: perfboard reads only your project's own
   library table (`fp-lib-table`), so parts from KiCad's libraries read "not checked". Parts from your project's
-  own libraries are checked against them.
+  own libraries are checked against them, by the rules of perfboard's newer KiCad. These rules see fewer
+  differences than KiCad 9 and 10 do ([known problems](known-problems.md)).
 
 ## Measured on 11 boards
 

@@ -48,8 +48,9 @@ Code, from the same folder:
 ```bash
 claude mcp add perfboard -- docker run -i --rm --init --network none -v "$PWD":/boards ghcr.io/snehdeep-ss/perfboard
 ```
-Tested so far: Podman on Linux; the Docker lines are not run yet. With Podman, use `podman` in place of `docker`
-in each line.
+Tested: Podman on Linux, and Docker inside WSL2 on Windows (the pull, `doctor`, and a whole session from Claude
+Desktop). The `claude mcp add` line itself is run with Podman only so far. With Podman, use `podman` in place of
+`docker` in each line.
 
 Start Claude Code from this folder with a longer tool time-out, because a route can take minutes:
 `MCP_TOOL_TIMEOUT=1800000 claude`. Then say: "Open my board and route it as it is placed." For another project,

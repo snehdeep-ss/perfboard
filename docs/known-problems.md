@@ -10,7 +10,8 @@ parts, placement) are on [the limits page](limits.md).
 - **A route is cut off before it ends.** A 4-layer board can take minutes (a board with 538 connections took
   about 3 minutes). Do: start Claude Code with the longer tool time-out ([Install and connect](install.md),
   step 3).
-  Claude Desktop's own limit is not known yet.
+  Claude Desktop's own limit is not known yet: a route of 200 connections went through, and a route that takes
+  minutes has not been tried.
 - **`doctor` says `[FAIL] project folder`.** The folder is not mounted. Do: run it from your project folder, with
   the `-v` part of the line ([The first five minutes](first-five-minutes.md), step 1).
 - **`doctor` or a save says the folder can't be written.** It is mounted read-only (`:ro`) or is not yours. Do:
@@ -19,7 +20,9 @@ parts, placement) are on [the limits page](limits.md).
   ([Install and connect](install.md), "Windows: where the project lives").
 - **The container can't read the folder on Fedora or RHEL.** Do: add `--security-opt label=disable`. Don't use
   `:Z`.
-- **Not tested yet:** the Docker and Docker Desktop lines (only Podman on Linux is), Claude Desktop, and macOS.
+- **Not tested yet:** Docker Desktop, the Claude Code line with Docker (Docker is tested inside WSL2 on Windows
+  from Claude Desktop, Podman on Linux from Claude Code), Claude Desktop with anything but Docker inside WSL2,
+  the copy of a project from `C:` into WSL, and macOS.
   If one of them fails for you, please tell us: <https://github.com/snehdeep-ss/perfboard/issues>.
 
 ## Your design and Claude
@@ -75,6 +78,13 @@ parts, placement) are on [the limits page](limits.md).
   code from a newer KiCad, and it lists every finding for each track, where KiCad's default stops at a track's
   first (on the demo board: 24 clearance errors in perfboard, 12 in KiCad 9 and 10). Do: tick "Report all errors for
   each track" in KiCad's DRC window to compare; the DRC in your own KiCad has the last word.
+- **Your KiCad 9 or 10 can list "Footprint '...' does not match copy in library '...'" warnings that perfboard
+  does not.** They come from parts on the bottom side whose library pads are turned (180° or 270°). KiCad 9 and 10
+  compare a pad's angle exactly after flipping the part. perfboard's newer KiCad counts half a turn of a round,
+  oval or rectangular pad as no change, because the pad looks the same. On the demo board that is 81 warnings, one
+  for each part on the bottom side, on the board as it ships and on the board perfboard saves (KiCad 10 shows 91
+  and 89 warnings there, perfboard 10 and 8). A real change in a library footprint (a pad's size, a hole, a missing
+  footprint) is found by both. Do: read these warnings as KiCad 9 and 10's rule, not as a change to your parts.
 - **`show_unrouted` lists about 55 open connections at most** in one answer. Do: ask for one net at a time
   (`show_net`).
 - **Undo memory is capped at 600 MB a board.** Each route and each pour refill is kept so it can be undone. On a

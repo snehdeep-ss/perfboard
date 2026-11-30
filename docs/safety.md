@@ -27,8 +27,9 @@ you open a private design.
 
 The files perfboard saves belong to you, not to root: when Docker starts the image as root, it switches to the
 owner of your folder, with no way back to root.
-That was checked with Podman, with folders of other users too; under Docker it is checked in the release check.
-Also not tested yet: perfboard working on a project that your KiCad has open at the same time. Close the board in
+That was checked with Podman, with folders of other users too, and with Docker on one PC (Docker Engine inside
+WSL2: the saved files belonged to the folder's owner).
+Not tested yet: perfboard working on a project that your KiCad has open at the same time. Close the board in
 KiCad first.
 
 ## Bug reports stay on your disk
